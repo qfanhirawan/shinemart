@@ -186,11 +186,23 @@ const FLYER_BADGE_STYLES = {
   auto_mix:      "Mix Otomatis (Variasi Dinamis)"
 };
 
+const FLYER_FONT_STYLES = {
+  jakarta_clean:   "",
+  retail_punch:    "font-retail_punch",
+  flash_impact:    "font-flash_impact",
+  pop_cute:        "font-pop_cute",
+  poster_pop:      "font-poster_pop",
+  premium_festive: "font-premium_festive",
+  fresh_market:    "font-fresh_market",
+  bold_geometric:  "font-bold_geometric"
+};
+
 const DEFAULT_FLYER_CONFIG = {
   layoutMode: "bento_16",
   colorTheme: "classic",
   labelStyle: "classic_box",
   badgeStyle: "starburst",
+  fontStyle: "jakarta_clean",
   headerHeight: 146,
   showGuide: false,
   showInfoStrip: true,
@@ -452,6 +464,7 @@ function syncFlyerControlInputs() {
   setVal("flyerColorThemeSelect", flyerConfig.colorTheme);
   setVal("flyerLabelStyleSelect", flyerConfig.labelStyle || "classic_box");
   setVal("flyerBadgeStyleSelect", flyerConfig.badgeStyle || "starburst");
+  setVal("flyerFontStyleSelect", flyerConfig.fontStyle || "jakarta_clean");
   setVal("flyerHeaderHeightInput", flyerConfig.headerHeight);
   const hhLabel = document.getElementById("flyerHeaderHeightLabel");
   if (hhLabel) hhLabel.textContent = `${flyerConfig.headerHeight}px`;
@@ -472,6 +485,7 @@ function syncFlyerControlInputs() {
   updateFlyerLayoutButtonsActive();
   updateFlyerLabelButtonsActive();
   updateFlyerBadgeButtonsActive();
+  updateFlyerFontButtonsActive();
 }
 
 function updateFlyerLabelButtonsActive() {
@@ -516,6 +530,27 @@ function setFlyerBadgeStyle(styleKey) {
   updateFlyerBadgeButtonsActive();
   saveFlyerConfigState();
   renderFlyerBoard();
+}
+
+function updateFlyerFontButtonsActive() {
+  const activeFont = flyerConfig.fontStyle || "jakarta_clean";
+  document.querySelectorAll("[data-flyer-font-style]").forEach((btn) => {
+    const key = btn.getAttribute("data-flyer-font-style");
+    const active = key === activeFont;
+    btn.className = active
+      ? "p-1.5 rounded-xl border-2 border-[#0077d6] bg-sky-50 text-[#0077d6] font-extrabold text-[10px] text-left transition flex items-center gap-2 shadow-sm"
+      : "p-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10px] text-left transition flex items-center gap-2";
+  });
+}
+
+function setFlyerFontStyle(styleKey) {
+  if (!Object.prototype.hasOwnProperty.call(FLYER_FONT_STYLES, styleKey)) return;
+  flyerConfig.fontStyle = styleKey;
+  const select = document.getElementById("flyerFontStyleSelect");
+  if (select) select.value = styleKey;
+  updateFlyerFontButtonsActive();
+  saveFlyerConfigState();
+  applyFlyerVisualSettings();
 }
 
 function updateFlyerLayoutButtonsActive() {
@@ -619,6 +654,12 @@ function applyFlyerVisualSettings() {
     if (labelCls) {
       a4El.classList.add(labelCls);
     }
+
+    a4El.classList.remove("font-retail_punch", "font-flash_impact", "font-pop_cute", "font-poster_pop", "font-premium_festive", "font-fresh_market", "font-bold_geometric");
+    const fontCls = FLYER_FONT_STYLES[flyerConfig.fontStyle];
+    if (fontCls) {
+      a4El.classList.add(fontCls);
+    }
   }
 
   if (headerSlot) {
@@ -670,6 +711,7 @@ function handleFlyerControlChange() {
   flyerConfig.colorTheme = getVal("flyerColorThemeSelect", flyerConfig.colorTheme);
   flyerConfig.labelStyle = getVal("flyerLabelStyleSelect", flyerConfig.labelStyle || "classic_box");
   flyerConfig.badgeStyle = getVal("flyerBadgeStyleSelect", flyerConfig.badgeStyle || "starburst");
+  flyerConfig.fontStyle = getVal("flyerFontStyleSelect", flyerConfig.fontStyle || "jakarta_clean");
   flyerConfig.headerHeight = Number(getVal("flyerHeaderHeightInput", 146)) || 146;
 
   const hhLabel = document.getElementById("flyerHeaderHeightLabel");
@@ -691,6 +733,7 @@ function handleFlyerControlChange() {
   updateFlyerLayoutButtonsActive();
   updateFlyerLabelButtonsActive();
   updateFlyerBadgeButtonsActive();
+  updateFlyerFontButtonsActive();
   saveFlyerConfigState();
   applyFlyerVisualSettings();
 
