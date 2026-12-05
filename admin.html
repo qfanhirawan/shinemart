@@ -49,9 +49,14 @@
   <!-- Supabase JS Client CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
+  <!-- Google Fonts untuk Varian Tipografi Flyer A4 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@700;800;900&family=Bricolage+Grotesque:wght@700;800&family=DM+Sans:wght@500;700&family=Fredoka:wght@600;700&family=Lilita+One&family=Montserrat:wght@600;700;800;900&family=Nunito:wght@600;700;800&family=Playfair+Display:wght@700;800;900&family=Poppins:wght@500;600;700;800&display=swap">
+
   <!-- Custom Styles System -->
   <link rel="stylesheet" href="css/styles.css">
-  <link rel="stylesheet" href="css/flyer-print.css?v=1.6">
+  <link rel="stylesheet" href="css/flyer-print.css?v=1.7">
 </head>
 
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-[#38b6ff] selection:text-white">
@@ -1502,6 +1507,56 @@
                 </button>
               </div>
               <input type="hidden" id="flyerBadgeStyleSelect" value="starburst">
+            </div>
+
+            <div class="pt-1 border-t border-slate-100">
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="block text-[11px] font-bold text-slate-600">Variasi Font Flyer (8 Gaya Tipografi):</label>
+                <span class="text-[10px] font-extrabold text-[#0077d6] bg-sky-50 px-2 py-0.5 rounded-full">Cocok Custom BG</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" data-flyer-font-style="jakarta_clean" onclick="setFlyerFontStyle('jakarta_clean')"
+                  class="p-1.5 rounded-xl border-2 border-[#0077d6] bg-sky-50 text-[#0077d6] font-extrabold text-[10px] text-left transition flex items-center gap-2 shadow-sm">
+                  <span class="sm-font-swatch is-jakarta">14.9</span>
+                  <span class="min-w-0 leading-tight"><span class="block truncate">Shinemart Modern</span><span class="block text-[9px] opacity-75 font-semibold truncate">Bersih Serbaguna</span></span>
+                </button>
+                <button type="button" data-flyer-font-style="retail_punch" onclick="setFlyerFontStyle('retail_punch')"
+                  class="p-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10px] text-left transition flex items-center gap-2">
+                  <span class="sm-font-swatch is-retail">14.9</span>
+                  <span class="min-w-0 leading-tight"><span class="block truncate">Supermarket Padat</span><span class="block text-[9px] opacity-75 font-semibold truncate">Tinggi &amp; Hemat Ruang</span></span>
+                </button>
+                <button type="button" data-flyer-font-style="flash_impact" onclick="setFlyerFontStyle('flash_impact')"
+                  class="p-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10px] text-left transition flex items-center gap-2">
+                  <span class="sm-font-swatch is-flash">14.9</span>
+                  <span class="min-w-0 leading-tight"><span class="block truncate">Flash Sale Ekstrem</span><span class="block text-[9px] opacity-75 font-semibold truncate">Promo Heboh / Gajian</span></span>
+                </button>
+                <button type="button" data-flyer-font-style="pop_cute" onclick="setFlyerFontStyle('pop_cute')"
+                  class="p-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10px] text-left transition flex items-center gap-2">
+                  <span class="sm-font-swatch is-pop">14.9</span>
+                  <span class="min-w-0 leading-tight"><span class="block truncate">Pop Ceria / Frozen</span><span class="block text-[9px] opacity-75 font-semibold truncate">Pastel, Snack, Anak</span></span>
+                </button>
+                <button type="button" data-flyer-font-style="poster_pop" onclick="setFlyerFontStyle('poster_pop')"
+                  class="p-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10px] text-left transition flex items-center gap-2">
+                  <span class="sm-font-swatch is-poster">14.9</span>
+                  <span class="min-w-0 leading-tight"><span class="block truncate">Poster Tebal Pop</span><span class="block text-[9px] opacity-75 font-semibold truncate">Gaya Donki / Minuman</span></span>
+                </button>
+                <button type="button" data-flyer-font-style="premium_festive" onclick="setFlyerFontStyle('premium_festive')"
+                  class="p-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10px] text-left transition flex items-center gap-2">
+                  <span class="sm-font-swatch is-festive">14.9</span>
+                  <span class="min-w-0 leading-tight"><span class="block truncate">Festive Elegan</span><span class="block text-[9px] opacity-75 font-semibold truncate">Ramadhan, Natal, Imlek</span></span>
+                </button>
+                <button type="button" data-flyer-font-style="fresh_market" onclick="setFlyerFontStyle('fresh_market')"
+                  class="p-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10px] text-left transition flex items-center gap-2">
+                  <span class="sm-font-swatch is-fresh">14.9</span>
+                  <span class="min-w-0 leading-tight"><span class="block truncate">Fresh Market</span><span class="block text-[9px] opacity-75 font-semibold truncate">Organik &amp; Premium</span></span>
+                </button>
+                <button type="button" data-flyer-font-style="bold_geometric" onclick="setFlyerFontStyle('bold_geometric')"
+                  class="p-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10px] text-left transition flex items-center gap-2">
+                  <span class="sm-font-swatch is-geometric">14.9</span>
+                  <span class="min-w-0 leading-tight"><span class="block truncate">Bold Geometris</span><span class="block text-[9px] opacity-75 font-semibold truncate">Tegas &amp; Mudah Dibaca</span></span>
+                </button>
+              </div>
+              <input type="hidden" id="flyerFontStyleSelect" value="jakarta_clean">
             </div>
           </div>
 
@@ -3428,7 +3483,7 @@
   <!-- Script Khusus Admin -->
   <script src="js/admin.js?v=5.4-barcode-support"></script>
   <script src="js/admin-orders.js"></script>
-  <script src="js/admin-flyer.js?v=1.6"></script>
+  <script src="js/admin-flyer.js?v=1.7"></script>
 
   <!-- Sidebar & Tab Switcher Controller -->
   <script>
