@@ -133,6 +133,8 @@
   --flyer-price-bg: #ffe600;
   --flyer-rp-color: #b82b82;
   --flyer-strike-color: #ff4fa3;
+  --flyer-font-display: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
+  --flyer-font-body: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
 
   width: 794px;
   height: 1123px;
@@ -146,7 +148,7 @@
   display: flex;
   flex-direction: column;
   box-shadow: 0 18px 45px rgba(15, 23, 42, 0.24);
-  font-family: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
+  font-family: var(--flyer-font-body);
   color: #0f172a;
 }
 
@@ -242,6 +244,7 @@
   padding: 3px 7px;
   border-radius: 6px;
   color: #ffffff;
+  font-family: var(--flyer-font-display);
   font-size: 9px;
   font-weight: 900;
   line-height: 1.1;
@@ -261,6 +264,7 @@
 
 .sm-flyer-strip-text b {
   display: block;
+  font-family: var(--flyer-font-display);
   font-size: 10.5px;
   color: #0f172a;
   font-weight: 900;
@@ -442,6 +446,7 @@
 }
 
 .sm-flyer-t-brand {
+  font-family: var(--flyer-font-display);
   font-weight: 900;
   color: #0f172a;
   margin-right: 3px;
@@ -715,6 +720,8 @@
   position: relative;
   z-index: 1;
   color: #ffffff;
+  font-family: var(--flyer-font-display);
+  font-variant-numeric: lining-nums tabular-nums;
   text-align: center;
   line-height: 0.96;
   display: flex;
@@ -818,6 +825,7 @@
   display: inline-block;
   font-size: 10.5px;
   font-weight: 800;
+  font-variant-numeric: lining-nums tabular-nums;
   color: #ffffff;
   padding: 0 2px;
 }
@@ -861,6 +869,8 @@
 .sm-flyer-pb-val {
   display: flex;
   align-items: baseline;
+  font-family: var(--flyer-font-display);
+  font-variant-numeric: lining-nums tabular-nums;
   font-weight: 900;
   color: #0f172a;
   letter-spacing: -0.4px;
@@ -1108,6 +1118,174 @@
   height: 100%;
   filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.2));
 }
+
+/* ==========================================================================
+   8 VARIAN FONT TIPOGRAFI RETAIL UNTUK FLYER CUSTOM BACKGROUND
+   ========================================================================== */
+
+/* 1. Shinemart Modern (Default) */
+.sm-flyer-a4.font-jakarta_clean {
+  --flyer-font-display: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
+  --flyer-font-body: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
+}
+
+/* 2. Supermarket Padat (Barlow Condensed + Plus Jakarta Sans) */
+.sm-flyer-a4.font-retail_punch {
+  --flyer-font-display: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif;
+  --flyer-font-body: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
+}
+.sm-flyer-a4.font-retail_punch .sm-flyer-p-main {
+  font-size: 25px;
+  letter-spacing: 0.2px;
+}
+.sm-flyer-a4.font-retail_punch .sm-flyer-card-wide .sm-flyer-p-main {
+  font-size: 28px;
+}
+.sm-flyer-a4.font-retail_punch .sm-flyer-row-five .sm-flyer-p-main {
+  font-size: 21px;
+}
+.sm-flyer-a4.font-retail_punch .sm-flyer-board.is-compact-5 .sm-flyer-p-main {
+  font-size: 20px;
+}
+.sm-flyer-a4.font-retail_punch .sm-flyer-sb-big {
+  font-size: 17px;
+}
+.sm-flyer-a4.font-retail_punch .sm-flyer-t-brand {
+  font-size: 1.08em;
+  letter-spacing: 0.2px;
+}
+
+/* 3. Flash Sale Ekstrem (Anton + Montserrat) */
+.sm-flyer-a4.font-flash_impact {
+  --flyer-font-display: 'Anton', Impact, 'Arial Black', sans-serif;
+  --flyer-font-body: 'Montserrat', 'Segoe UI', Arial, sans-serif;
+}
+.sm-flyer-a4.font-flash_impact .sm-flyer-p-main,
+.sm-flyer-a4.font-flash_impact .sm-flyer-p-dec,
+.sm-flyer-a4.font-flash_impact .sm-flyer-pb-val,
+.sm-flyer-a4.font-flash_impact .sm-flyer-sb-big,
+.sm-flyer-a4.font-flash_impact .sm-flyer-sb-big-sm,
+.sm-flyer-a4.font-flash_impact .sm-flyer-sb-top,
+.sm-flyer-a4.font-flash_impact .sm-flyer-t-brand,
+.sm-flyer-a4.font-flash_impact .sm-flyer-strip-badge {
+  font-weight: 400;
+  letter-spacing: 0.35px;
+}
+.sm-flyer-a4.font-flash_impact .sm-flyer-p-main {
+  font-size: 22px;
+}
+.sm-flyer-a4.font-flash_impact .sm-flyer-card-wide .sm-flyer-p-main {
+  font-size: 26px;
+}
+.sm-flyer-a4.font-flash_impact .sm-flyer-row-five .sm-flyer-p-main {
+  font-size: 19px;
+}
+.sm-flyer-a4.font-flash_impact .sm-flyer-board.is-compact-5 .sm-flyer-p-main {
+  font-size: 18px;
+}
+
+/* 4. Pop Ceria / Frozen (Fredoka + Nunito) */
+.sm-flyer-a4.font-pop_cute {
+  --flyer-font-display: 'Fredoka', 'Nunito', Arial, sans-serif;
+  --flyer-font-body: 'Nunito', 'Segoe UI', Arial, sans-serif;
+}
+.sm-flyer-a4.font-pop_cute .sm-flyer-p-main,
+.sm-flyer-a4.font-pop_cute .sm-flyer-p-dec,
+.sm-flyer-a4.font-pop_cute .sm-flyer-pb-val,
+.sm-flyer-a4.font-pop_cute .sm-flyer-sb-big,
+.sm-flyer-a4.font-pop_cute .sm-flyer-sb-big-sm,
+.sm-flyer-a4.font-pop_cute .sm-flyer-t-brand {
+  font-weight: 700;
+  letter-spacing: 0px;
+}
+
+/* 5. Poster Tebal Pop (Lilita One + Nunito) */
+.sm-flyer-a4.font-poster_pop {
+  --flyer-font-display: 'Lilita One', 'Fredoka', Arial, sans-serif;
+  --flyer-font-body: 'Nunito', 'Segoe UI', Arial, sans-serif;
+}
+.sm-flyer-a4.font-poster_pop .sm-flyer-p-main,
+.sm-flyer-a4.font-poster_pop .sm-flyer-p-dec,
+.sm-flyer-a4.font-poster_pop .sm-flyer-pb-val,
+.sm-flyer-a4.font-poster_pop .sm-flyer-sb-big,
+.sm-flyer-a4.font-poster_pop .sm-flyer-sb-big-sm,
+.sm-flyer-a4.font-poster_pop .sm-flyer-sb-top,
+.sm-flyer-a4.font-poster_pop .sm-flyer-t-brand,
+.sm-flyer-a4.font-poster_pop .sm-flyer-strip-badge {
+  font-weight: 400;
+  letter-spacing: 0.3px;
+}
+
+/* 6. Festive Elegan (Playfair Display + Poppins) */
+.sm-flyer-a4.font-premium_festive {
+  --flyer-font-display: 'Playfair Display', Georgia, serif;
+  --flyer-font-body: 'Poppins', 'Segoe UI', Arial, sans-serif;
+}
+.sm-flyer-a4.font-premium_festive .sm-flyer-pb-val {
+  letter-spacing: -0.3px;
+}
+.sm-flyer-a4.font-premium_festive .sm-flyer-t-brand {
+  font-weight: 800;
+  letter-spacing: 0.1px;
+}
+
+/* 7. Fresh Market (Bricolage Grotesque + DM Sans) */
+.sm-flyer-a4.font-fresh_market {
+  --flyer-font-display: 'Bricolage Grotesque', 'DM Sans', Arial, sans-serif;
+  --flyer-font-body: 'DM Sans', 'Segoe UI', Arial, sans-serif;
+}
+.sm-flyer-a4.font-fresh_market .sm-flyer-p-main,
+.sm-flyer-a4.font-fresh_market .sm-flyer-p-dec,
+.sm-flyer-a4.font-fresh_market .sm-flyer-pb-val,
+.sm-flyer-a4.font-fresh_market .sm-flyer-sb-big,
+.sm-flyer-a4.font-fresh_market .sm-flyer-t-brand {
+  font-weight: 800;
+  letter-spacing: -0.4px;
+}
+
+/* 8. Bold Geometris (Montserrat + Plus Jakarta Sans) */
+.sm-flyer-a4.font-bold_geometric {
+  --flyer-font-display: 'Montserrat', 'Segoe UI', Arial, sans-serif;
+  --flyer-font-body: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
+}
+.sm-flyer-a4.font-bold_geometric .sm-flyer-pb-val {
+  letter-spacing: -0.7px;
+}
+.sm-flyer-a4.font-bold_geometric .sm-flyer-p-main {
+  font-size: 20px;
+}
+.sm-flyer-a4.font-bold_geometric .sm-flyer-row-five .sm-flyer-p-main {
+  font-size: 17px;
+}
+.sm-flyer-a4.font-bold_geometric .sm-flyer-board.is-compact-5 .sm-flyer-p-main {
+  font-size: 16px;
+}
+
+/* Miniature Font Swatch Previews for Left Admin Selector */
+.sm-font-swatch {
+  width: 36px;
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, #fff59d 0%, #ffe600 100%);
+  border: 1.5px solid #0077d6;
+  color: #0f172a;
+  font-size: 13px;
+  line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+}
+.sm-font-swatch.is-jakarta   { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; letter-spacing: -0.4px; }
+.sm-font-swatch.is-retail    { font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-size: 15px; }
+.sm-font-swatch.is-flash     { font-family: 'Anton', sans-serif; font-weight: 400; letter-spacing: 0.3px; background: linear-gradient(180deg, #fee2e2 0%, #ffe600 100%); border-color: #dc2626; color: #b91c1c; }
+.sm-font-swatch.is-pop       { font-family: 'Fredoka', sans-serif; font-weight: 700; background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%); border-color: #38b6ff; color: #005fa8; }
+.sm-font-swatch.is-poster    { font-family: 'Lilita One', sans-serif; font-weight: 400; background: linear-gradient(180deg, #ffe4f6 0%, #fbcfe8 100%); border-color: #e043a5; color: #9d174d; }
+.sm-font-swatch.is-festive   { font-family: 'Playfair Display', serif; font-weight: 900; background: linear-gradient(180deg, #fef3c7 0%, #fde68a 100%); border-color: #b45309; color: #78350f; }
+.sm-font-swatch.is-fresh     { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; background: linear-gradient(180deg, #d1fae5 0%, #a7f3d0 100%); border-color: #059669; color: #065f46; }
+.sm-font-swatch.is-geometric { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 12px; letter-spacing: -0.5px; background: linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%); border-color: #334155; color: #0f172a; }
 
 /* Empty Slot Placeholder */
 .sm-flyer-empty-slot {
