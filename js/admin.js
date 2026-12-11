@@ -1222,6 +1222,8 @@ function resetEditAutoRibbonState() {
   const statusEl = document.getElementById("editAutoRibbonStatus");
 
   if (box) box.classList.add("hidden");
+  const sqlAlert = document.getElementById("editStorageSqlAlert");
+  if (sqlAlert) sqlAlert.classList.add("hidden");
   if (toggle) toggle.checked = true;
   if (inputsWrap) inputsWrap.classList.remove("opacity-50", "pointer-events-none");
   if (nameEl) nameEl.value = "";
@@ -1675,6 +1677,58 @@ function toggleExpandEditImage() {
   }
 }
 
+function isStorageRlsOrBucketError(err) {
+  const msg = String(err?.message || err || "").toLowerCase();
+  return msg.includes("row-level security") ||
+    msg.includes("bucket not found") ||
+    msg.includes("not found") ||
+    msg.includes("unauthorized") ||
+    msg.includes("403") ||
+    msg.includes("violates");
+}
+
+async function uploadProductImageWithFallback(supabaseClient, cleanFileName, fileToUpload, uploadContentType) {
+  const uploadOpts = {
+    cacheControl: "3600",
+    upsert: false,
+    contentType: uploadContentType
+  };
+
+  // 1. Coba upload ke bucket utama 'products'
+  const primary = await supabaseClient.storage
+    .from("products")
+    .upload(cleanFileName, fileToUpload, uploadOpts);
+
+  if (!primary.error) {
+    const { data: pub } = supabaseClient.storage.from("products").getPublicUrl(cleanFileName);
+    if (!pub?.publicUrl) {
+      throw new Error("Gagal mendapatkan Public URL gambar dari bucket 'products'.");
+    }
+    return pub.publicUrl;
+  }
+
+  // 2. Fallback otomatis ke bucket 'banners' (folder products/) jika 'products' belum ada policy RLS
+  if (isStorageRlsOrBucketError(primary.error)) {
+    const fallbackPath = `products/${cleanFileName}`;
+    const secondary = await supabaseClient.storage
+      .from("banners")
+      .upload(fallbackPath, fileToUpload, uploadOpts);
+
+    if (!secondary.error) {
+      const { data: pubFallback } = supabaseClient.storage.from("banners").getPublicUrl(fallbackPath);
+      if (pubFallback?.publicUrl) {
+        return pubFallback.publicUrl;
+      }
+    }
+
+    const sqlAlert = document.getElementById("editStorageSqlAlert");
+    if (sqlAlert) sqlAlert.classList.remove("hidden");
+    throw new Error(`Upload gambar gagal: ${primary.error.message}. Klik tombol "Buka & Salin Script SQL Perbaikan" di dalam form Edit Produk.`);
+  }
+
+  throw new Error(`Upload gambar gagal: ${primary.error.message}`);
+}
+
 /**
  * Simpan hasil edit produk langsung ke Supabase
  */
@@ -1732,8 +1786,10 @@ async function handleSaveEditedProduct(event) {
 
   try {
     let finalImageUrl = imageUrl;
+    const sqlAlert = document.getElementById("editStorageSqlAlert");
+    if (sqlAlert) sqlAlert.classList.add("hidden");
 
-    // 1. Jika ada file lokal yang dipilih, upload langsung ke Supabase Storage (bucket 'products')
+    // 1. Jika ada file lokal yang dipilih, upload langsung ke Supabase Storage (bucket 'products' + fallback 'banners')
     if (selectedProductEditFile) {
       if (btnSave) {
         btnSave.innerHTML = `<i class="fas fa-spinner fa-spin mr-1.5"></i> Mengupload Gambar ke Storage...`;
@@ -1759,29 +1815,7 @@ async function handleSaveEditedProduct(event) {
       }
 
       const cleanFileName = `prod_${id}_${Date.now()}.${fileExt}`;
-
-      const { data: uploadData, error: uploadErr } = await supabaseClient.storage
-        .from("products")
-        .upload(cleanFileName, fileToUpload, {
-          cacheControl: "3600",
-          upsert: true,
-          contentType: uploadContentType
-        });
-
-      if (uploadErr) {
-        console.error("Gagal upload gambar produk ke Supabase Storage:", uploadErr);
-        throw new Error(`Upload gambar gagal: ${uploadErr.message}. Pastikan bucket 'products' Supabase Storage siap.`);
-      }
-
-      const { data: publicUrlData } = supabaseClient.storage
-        .from("products")
-        .getPublicUrl(cleanFileName);
-
-      if (!publicUrlData || !publicUrlData.publicUrl) {
-        throw new Error("Gagal mendapatkan Public URL gambar dari Supabase Storage.");
-      }
-
-      finalImageUrl = publicUrlData.publicUrl;
+      finalImageUrl = await uploadProductImageWithFallback(supabaseClient, cleanFileName, fileToUpload, uploadContentType);
     }
 
     if (btnSave) {
@@ -2853,6 +2887,51 @@ ADD COLUMN IF NOT EXISTS barcode TEXT DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_products_barcode
 ON public.products (barcode);`;
 
+const SQL_PRODUCTS_STORAGE_SCRIPT = `-- =========================================================================
+-- SETUP SUPABASE STORAGE: BUCKET 'products' UNTUK FOTO PRODUK
+-- Jalankan 1x di SQL Editor Supabase agar upload foto produk diizinkan.
+-- =========================================================================
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+    'products',
+    'products',
+    true,
+    10485760,
+    ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+)
+ON CONFLICT (id) DO UPDATE SET
+    public = true,
+    file_size_limit = 10485760,
+    allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+DROP POLICY IF EXISTS "Public can view product images" ON storage.objects;
+DROP POLICY IF EXISTS "Admin can manage product images" ON storage.objects;
+DROP POLICY IF EXISTS "Allow anon upload product images" ON storage.objects;
+DROP POLICY IF EXISTS "Allow anon update product images" ON storage.objects;
+DROP POLICY IF EXISTS "Allow anon delete product images" ON storage.objects;
+DROP POLICY IF EXISTS "Public Access Products Storage" ON storage.objects;
+DROP POLICY IF EXISTS "Allow Upload Products Storage" ON storage.objects;
+DROP POLICY IF EXISTS "Allow Update Products Storage" ON storage.objects;
+DROP POLICY IF EXISTS "Allow Delete Products Storage" ON storage.objects;
+
+CREATE POLICY "Public Access Products Storage"
+ON storage.objects FOR SELECT
+USING (bucket_id = 'products');
+
+CREATE POLICY "Allow Upload Products Storage"
+ON storage.objects FOR INSERT
+WITH CHECK (bucket_id = 'products');
+
+CREATE POLICY "Allow Update Products Storage"
+ON storage.objects FOR UPDATE
+USING (bucket_id = 'products')
+WITH CHECK (bucket_id = 'products');
+
+CREATE POLICY "Allow Delete Products Storage"
+ON storage.objects FOR DELETE
+USING (bucket_id = 'products');`;
+
 let currentActiveSqlScript = SQL_MOBILE_PROMOS_SCRIPT;
 
 function switchSqlScriptTab(tabName) {
@@ -2862,6 +2941,7 @@ function switchSqlScriptTab(tabName) {
   const btnSettings = document.getElementById("sqlTabBtnSettings");
   const btnBranches = document.getElementById("sqlTabBtnBranches");
   const btnBarcode = document.getElementById("sqlTabBtnBarcode");
+  const btnStorage = document.getElementById("sqlTabBtnStorage");
   const codeEl = document.getElementById("sqlScriptContent");
   const descEl = document.getElementById("sqlScriptDescription");
   const tipEl = document.getElementById("sqlScriptTipText");
@@ -2875,8 +2955,14 @@ function switchSqlScriptTab(tabName) {
   if (btnSettings) btnSettings.className = inactiveClass;
   if (btnBranches) btnBranches.className = inactiveClass;
   if (btnBarcode) btnBarcode.className = inactiveClass;
+  if (btnStorage) btnStorage.className = inactiveClass;
 
-  if (tabName === "barcode") {
+  if (tabName === "storage") {
+    if (btnStorage) btnStorage.className = activeClass;
+    currentActiveSqlScript = SQL_PRODUCTS_STORAGE_SCRIPT;
+    if (descEl) descEl.textContent = "Script untuk membuat bucket 'products' sekaligus mengaktifkan izin upload/edit foto produk (mengatasi error RLS):";
+    if (tipEl) tipEl.textContent = "Jalankan script ini 1x di SQL Editor Supabase. Setelah selesai, langsung klik Simpan Perubahan lagi di modal Edit Produk!";
+  } else if (tabName === "barcode") {
     if (btnBarcode) btnBarcode.className = activeClass;
     currentActiveSqlScript = SQL_PRODUCTS_BARCODE_SCRIPT;
     if (descEl) descEl.textContent = "Script 1 langkah untuk menambahkan kolom barcode ke tabel products di Supabase:";
