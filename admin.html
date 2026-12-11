@@ -2182,6 +2182,24 @@
           </div>
         </div>
 
+        <!-- Alert Bantuan RLS Storage Supabase (Muncul otomatis jika policy bucket belum siap) -->
+        <div id="editStorageSqlAlert" class="hidden p-3.5 bg-rose-50 border border-rose-200 rounded-2xl space-y-2 text-[11px]">
+          <div class="font-extrabold text-rose-700 flex items-center gap-1.5">
+            <i class="fas fa-shield-alt"></i>
+            <span>Izin Upload Bucket Supabase (RLS) Belum Aktif</span>
+          </div>
+          <p id="editStorageSqlAlertMsg" class="text-rose-600 leading-relaxed">
+            Bucket Storage <code>products</code> di Supabase menolak upload karena policy keamanan (RLS) belum dijalankan di SQL Editor Supabase Anda.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="openSqlGuideModal('storage')"
+              class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-extrabold rounded-xl shadow-sm transition inline-flex items-center gap-1.5">
+              <i class="fas fa-database"></i>
+              <span>Buka &amp; Salin Script SQL Perbaikan</span>
+            </button>
+          </div>
+        </div>
+
         <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
           <button type="button" onclick="closeEditProductModal()"
             class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition">
@@ -2509,6 +2527,11 @@
           class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 whitespace-nowrap">
           <i class="fas fa-barcode text-[#0077d6]"></i>
           <span>6. tambah_barcode.sql</span>
+        </button>
+        <button id="sqlTabBtnStorage" type="button" onclick="switchSqlScriptTab('storage')"
+          class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900 whitespace-nowrap">
+          <i class="fas fa-images text-rose-500"></i>
+          <span>7. products_storage.sql</span>
         </button>
       </div>
 
@@ -3579,7 +3602,7 @@
   </div>
 
   <!-- Script Khusus Admin -->
-  <script src="js/admin.js?v=5.5-auto-ribbon"></script>
+  <script src="js/admin.js?v=5.6-storage-fix"></script>
   <script src="js/admin-orders.js"></script>
   <script src="js/admin-flyer.js?v=1.8"></script>
 
