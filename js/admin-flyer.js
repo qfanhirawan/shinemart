@@ -203,6 +203,9 @@ const DEFAULT_FLYER_CONFIG = {
   labelStyle: "classic_box",
   badgeStyle: "starburst",
   fontStyle: "jakarta_clean",
+  fontScale: 100,
+  priceScale: 100,
+  badgeScale: 100,
   headerHeight: 146,
   showGuide: false,
   showInfoStrip: true,
@@ -486,6 +489,7 @@ function syncFlyerControlInputs() {
   updateFlyerLabelButtonsActive();
   updateFlyerBadgeButtonsActive();
   updateFlyerFontButtonsActive();
+  syncFlyerSizeLabels();
 }
 
 function updateFlyerLabelButtonsActive() {
@@ -549,6 +553,48 @@ function setFlyerFontStyle(styleKey) {
   const select = document.getElementById("flyerFontStyleSelect");
   if (select) select.value = styleKey;
   updateFlyerFontButtonsActive();
+  saveFlyerConfigState();
+  applyFlyerVisualSettings();
+}
+
+const FLYER_SIZE_LIMITS = {
+  fontScale:  { min: 70, max: 150, inputId: "flyerFontScaleInput",  labelId: "flyerFontScaleLabel" },
+  priceScale: { min: 70, max: 145, inputId: "flyerPriceScaleInput", labelId: "flyerPriceScaleLabel" },
+  badgeScale: { min: 65, max: 150, inputId: "flyerBadgeScaleInput", labelId: "flyerBadgeScaleLabel" }
+};
+
+function clampFlyerScale(val, min, max, fallback = 100) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function syncFlyerSizeLabels() {
+  Object.entries(FLYER_SIZE_LIMITS).forEach(([key, spec]) => {
+    const val = clampFlyerScale(flyerConfig[key], spec.min, spec.max, 100);
+    flyerConfig[key] = val;
+    const input = document.getElementById(spec.inputId);
+    if (input) input.value = String(val);
+    const label = document.getElementById(spec.labelId);
+    if (label) label.textContent = `${val}%`;
+  });
+}
+
+function stepFlyerElementSize(key, delta) {
+  const spec = FLYER_SIZE_LIMITS[key];
+  if (!spec) return;
+  const current = clampFlyerScale(flyerConfig[key], spec.min, spec.max, 100);
+  flyerConfig[key] = clampFlyerScale(current + Number(delta || 0), spec.min, spec.max, 100);
+  syncFlyerSizeLabels();
+  saveFlyerConfigState();
+  applyFlyerVisualSettings();
+}
+
+function resetFlyerElementSizes() {
+  flyerConfig.fontScale = 100;
+  flyerConfig.priceScale = 100;
+  flyerConfig.badgeScale = 100;
+  syncFlyerSizeLabels();
   saveFlyerConfigState();
   applyFlyerVisualSettings();
 }
@@ -660,6 +706,13 @@ function applyFlyerVisualSettings() {
     if (fontCls) {
       a4El.classList.add(fontCls);
     }
+
+    const fontScale = clampFlyerScale(flyerConfig.fontScale, 70, 150, 100);
+    const priceScale = clampFlyerScale(flyerConfig.priceScale, 70, 145, 100);
+    const badgeScale = clampFlyerScale(flyerConfig.badgeScale, 65, 150, 100);
+    a4El.style.setProperty("--flyer-font-scale", (fontScale / 100).toFixed(2));
+    a4El.style.setProperty("--flyer-price-scale", (priceScale / 100).toFixed(2));
+    a4El.style.setProperty("--flyer-badge-scale", (badgeScale / 100).toFixed(2));
   }
 
   if (headerSlot) {
@@ -712,6 +765,9 @@ function handleFlyerControlChange() {
   flyerConfig.labelStyle = getVal("flyerLabelStyleSelect", flyerConfig.labelStyle || "classic_box");
   flyerConfig.badgeStyle = getVal("flyerBadgeStyleSelect", flyerConfig.badgeStyle || "starburst");
   flyerConfig.fontStyle = getVal("flyerFontStyleSelect", flyerConfig.fontStyle || "jakarta_clean");
+  flyerConfig.fontScale = clampFlyerScale(getVal("flyerFontScaleInput", flyerConfig.fontScale), 70, 150, 100);
+  flyerConfig.priceScale = clampFlyerScale(getVal("flyerPriceScaleInput", flyerConfig.priceScale), 70, 145, 100);
+  flyerConfig.badgeScale = clampFlyerScale(getVal("flyerBadgeScaleInput", flyerConfig.badgeScale), 65, 150, 100);
   flyerConfig.headerHeight = Number(getVal("flyerHeaderHeightInput", 146)) || 146;
 
   const hhLabel = document.getElementById("flyerHeaderHeightLabel");
@@ -734,6 +790,7 @@ function handleFlyerControlChange() {
   updateFlyerLabelButtonsActive();
   updateFlyerBadgeButtonsActive();
   updateFlyerFontButtonsActive();
+  syncFlyerSizeLabels();
   saveFlyerConfigState();
   applyFlyerVisualSettings();
 
@@ -1178,8 +1235,10 @@ function buildFlyerCellHtml(product, slotIndex, isWide) {
       </div>
       <div class="sm-flyer-cell-media">
         ${starburstHtml}
-        <div id="smFlyerImgWrap_${slotIndex}" class="sm-flyer-img-transform" style="transform: ${buildFlyerTransformCss(t)};">
-          <img id="smFlyerImg_${slotIndex}" data-raw-url="${escapeFlyerHtml(rawImg)}" src="${escapeFlyerHtml(rawImg)}" alt="${escapeFlyerHtml(product.name)}" draggable="false">
+        <div class="sm-flyer-img-clip">
+          <div id="smFlyerImgWrap_${slotIndex}" class="sm-flyer-img-transform" style="transform: ${buildFlyerTransformCss(t)};">
+            <img id="smFlyerImg_${slotIndex}" data-raw-url="${escapeFlyerHtml(rawImg)}" src="${escapeFlyerHtml(rawImg)}" alt="${escapeFlyerHtml(product.name)}" draggable="false">
+          </div>
         </div>
         <div class="sm-flyer-direct-overlay">
           <div class="sm-flyer-crosshair-h"></div>
