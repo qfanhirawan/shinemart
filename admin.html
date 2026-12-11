@@ -56,7 +56,7 @@
 
   <!-- Custom Styles System -->
   <link rel="stylesheet" href="css/styles.css">
-  <link rel="stylesheet" href="css/flyer-print.css?v=1.8">
+  <link rel="stylesheet" href="css/flyer-print.css?v=1.9">
 </head>
 
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-[#38b6ff] selection:text-white">
@@ -1851,21 +1851,35 @@
 
                 <div id="smFlyerInfoStrip" class="sm-flyer-info-strip">
                   <div class="sm-flyer-strip-item">
-                    <div class="sm-flyer-strip-badge sm-flyer-sb-sky">WEB<br>24 JAM</div>
+                    <div class="sm-flyer-strip-badge sm-flyer-sb-sky" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="9"/>
+                        <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 0 0 18 13.5 13.5 0 0 0 0-18"/>
+                      </svg>
+                    </div>
                     <div class="sm-flyer-strip-text">
                       <b id="smFlyerStripWebTitleView">shinemart.id</b>
                       <span id="smFlyerStripWebSubView">Cek harga &amp; stok terbaru</span>
                     </div>
                   </div>
                   <div class="sm-flyer-strip-item">
-                    <div class="sm-flyer-strip-badge sm-flyer-sb-wa">ORDER<br>WA</div>
+                    <div class="sm-flyer-strip-badge sm-flyer-sb-wa" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12.04 2a9.9 9.9 0 0 0-8.58 14.84L2 22l5.31-1.39A9.9 9.9 0 1 0 12.04 2Zm0 18.08a8.18 8.18 0 0 1-4.17-1.14l-.3-.18-3.15.83.84-3.07-.2-.31a8.2 8.2 0 1 1 6.98 3.87Zm4.5-6.15c-.25-.12-1.46-.72-1.69-.8-.22-.08-.39-.12-.55.12-.17.25-.64.8-.79.96-.14.17-.29.19-.54.06-.25-.12-1.04-.38-1.98-1.22-.73-.65-1.22-1.46-1.37-1.7-.14-.25-.01-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.55-1.33-.76-1.82-.2-.48-.4-.41-.55-.42h-.47c-.17 0-.43.06-.66.31-.23.25-.86.84-.86 2.05 0 1.21.88 2.38 1 2.54.13.17 1.73 2.64 4.19 3.7.59.25 1.04.41 1.4.52.59.19 1.13.16 1.55.1.47-.07 1.46-.6 1.67-1.17.2-.58.2-1.07.14-1.17-.06-.1-.22-.17-.47-.29Z"/>
+                      </svg>
+                    </div>
                     <div class="sm-flyer-strip-text">
                       <b id="smFlyerStripWaTitleView">0851-9896-3411</b>
                       <span id="smFlyerStripWaSubView">Langsung terhubung kasir</span>
                     </div>
                   </div>
                   <div class="sm-flyer-strip-item">
-                    <div class="sm-flyer-strip-badge sm-flyer-sb-hot">BUKA<br>TIAP HARI</div>
+                    <div class="sm-flyer-strip-badge sm-flyer-sb-hot" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="9"/>
+                        <path d="M12 7v5l3.2 2"/>
+                      </svg>
+                    </div>
                     <div class="sm-flyer-strip-text">
                       <b id="smFlyerStripHourTitleView">07.00 - 22.00 WIB</b>
                       <span id="smFlyerStripHourSubView">Jl. Utan Jati No.32A</span>
