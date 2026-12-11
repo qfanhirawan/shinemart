@@ -55,6 +55,12 @@ function formatGoogleDriveImageUrl(url) {
 let parsedExcelProducts = [];
 let liveSupabaseProducts = [];
 let selectedProductEditFile = null;
+let selectedProductEditRawImage = null;
+let selectedProductEditRawDataUrl = "";
+let selectedProductEditHasExistingRibbon = false;
+let editAutoRibbonManualOverride = false;
+let processedProductEditBlob = null;
+let editAutoRibbonRenderSeq = 0;
 
 let adminSupabaseInstance = null;
 
@@ -1106,8 +1112,9 @@ function openEditProductModal(productId) {
     return;
   }
 
-  // Reset file upload
+  // Reset file upload & auto-ribbon state
   selectedProductEditFile = null;
+  resetEditAutoRibbonState();
   const fileInput = document.getElementById("editProductImageFile");
   if (fileInput) fileInput.value = "";
   const fileLabel = document.getElementById("editProductImageFileLabel");
@@ -1188,10 +1195,380 @@ function openEditProductModal(productId) {
  */
 function closeEditProductModal() {
   selectedProductEditFile = null;
+  resetEditAutoRibbonState();
   const modal = document.getElementById("editProductModal");
   if (modal) {
     modal.classList.add("hidden");
     modal.classList.remove("flex");
+  }
+}
+
+/**
+ * Reset seluruh state fitur Auto Tambah Pita Bawah Shinemart
+ */
+function resetEditAutoRibbonState() {
+  selectedProductEditRawImage = null;
+  selectedProductEditRawDataUrl = "";
+  selectedProductEditHasExistingRibbon = false;
+  editAutoRibbonManualOverride = false;
+  processedProductEditBlob = null;
+  editAutoRibbonRenderSeq++;
+
+  const box = document.getElementById("editAutoRibbonBox");
+  const toggle = document.getElementById("editAutoRibbonEnabled");
+  const inputsWrap = document.getElementById("editAutoRibbonInputs");
+  const nameEl = document.getElementById("editAutoRibbonName");
+  const sizeEl = document.getElementById("editAutoRibbonSize");
+  const statusEl = document.getElementById("editAutoRibbonStatus");
+
+  if (box) box.classList.add("hidden");
+  if (toggle) toggle.checked = true;
+  if (inputsWrap) inputsWrap.classList.remove("opacity-50", "pointer-events-none");
+  if (nameEl) nameEl.value = "";
+  if (sizeEl) sizeEl.value = "";
+  if (statusEl) {
+    statusEl.textContent = "Foto polos terdeteksi";
+    statusEl.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-[#0077d6] border border-sky-200";
+  }
+}
+
+/**
+ * Pisahkan nama produk & ukuran/berat untuk pita bawah biru-pink Shinemart
+ */
+function parseShinemartRibbonText(rawName, rawUnit) {
+  const cleanedName = String(rawName || "")
+    .replace(/\(\s*\*\s*\)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const unitSizeRegex = /(?:\(\s*)?(\d+(?:[.,]\d+)?\s*(?:kg|gr|gram|g|mg|ml|l|liter|ltr|pcs|pc|pack|pak|sachet|sct|bks|bungkus|btl|botol|kaleng|klg|dus|box|sak|renceng|rcg|roll|lembar|lbr|sheets?))(?:\s*\))?$/i;
+  const match = cleanedName.match(unitSizeRegex);
+
+  if (match) {
+    const sizeText = match[1].replace(/\s+/g, "").toUpperCase();
+    const before = cleanedName.slice(0, match.index).replace(/[-/,:;\s]+$/g, "").trim();
+    return {
+      titleText: (before || cleanedName).toUpperCase(),
+      sizeText
+    };
+  }
+
+  const unitCleaned = String(rawUnit || "").replace(/\s+/g, " ").trim();
+  return {
+    titleText: cleanedName.toUpperCase(),
+    sizeText: unitCleaned ? unitCleaned.toUpperCase() : ""
+  };
+}
+
+/**
+ * Deteksi apakah foto yang dipilih sudah memiliki pita biru/pink Shinemart di 20% area bawah
+ */
+function detectExistingBottomRibbon(img) {
+  try {
+    const origW = img.naturalWidth || img.width;
+    const origH = img.naturalHeight || img.height;
+    if (!origW || !origH) return false;
+
+    const scale = Math.min(1, 400 / Math.max(origW, origH));
+    const w = Math.max(10, Math.round(origW * scale));
+    const h = Math.max(10, Math.round(origH * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const sampleXs = [
+      Math.floor(w * 0.03),
+      Math.floor(w * 0.15),
+      Math.floor(w * 0.5),
+      Math.floor(w * 0.85),
+      Math.floor(w * 0.97)
+    ];
+
+    let matchedRows = 0;
+    for (let y = h - 1; y >= Math.floor(h * 0.80); y--) {
+      let bluePinkHits = 0;
+      for (const x of sampleXs) {
+        const idx = (y * w + x) * 4;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        if ((b > 200 && g > 130 && r < 130) || (r > 200 && b > 140 && g < 160)) {
+          bluePinkHits++;
+        }
+      }
+      if (bluePinkHits >= 2) {
+        matchedRows++;
+      }
+    }
+
+    return matchedRows >= Math.max(4, Math.floor(h * 0.03));
+  } catch (e) {
+    console.warn("Deteksi pita bawah gagal:", e);
+    return false;
+  }
+}
+
+/**
+ * Helper membungkus teks panjang maksimal 2 baris di pita biru
+ */
+function wrapCanvasRibbonLines(ctx, text, maxWidth) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return [words.join(" ")];
+
+  let bestSplit = [words.join(" ")];
+  let bestDiff = Infinity;
+
+  for (let i = 1; i < words.length; i++) {
+    const l1 = words.slice(0, i).join(" ");
+    const l2 = words.slice(i).join(" ");
+    const w1 = ctx.measureText(l1).width;
+    const w2 = ctx.measureText(l2).width;
+    if (w1 <= maxWidth && w2 <= maxWidth) {
+      const diff = Math.abs(w1 - w2);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestSplit = [l1, l2];
+      }
+    }
+  }
+
+  if (bestSplit.length === 2) return bestSplit;
+
+  // Fallback split tengah jika masih melebihi batas
+  const mid = Math.ceil(words.length / 2);
+  return [words.slice(0, mid).join(" "), words.slice(mid).join(" ")];
+}
+
+/**
+ * Render kanvas persegi 1:1 (1000x1000) dengan latar putih bersih + pita bawah biru-pink Shinemart
+ */
+async function renderShinemartRibbonCanvas(img, titleText, sizeText) {
+  if (document.fonts && typeof document.fonts.load === "function") {
+    await Promise.race([
+      document.fonts.load('400 48px "Alfa Slab One"'),
+      new Promise((resolve) => setTimeout(resolve, 1200))
+    ]).catch(() => {});
+  }
+
+  const size = 1000;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+
+  // Background putih bersih
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, size, size);
+
+  // Gambar produk di area aman (no-crop 1:1, menyisakan ruang putih bersih di atas tab pink y=874)
+  const imgW = img.naturalWidth || img.width || 1;
+  const imgH = img.naturalHeight || img.height || 1;
+  const padX = 60;
+  const padTop = 55;
+  const maxW = size - padX * 2;
+  const maxH = 835 - padTop;
+  const scale = Math.min(maxW / imgW, maxH / imgH);
+  const drawW = Math.round(imgW * scale);
+  const drawH = Math.round(imgH * scale);
+  const dx = Math.round((size - drawW) / 2);
+  const dy = Math.round(padTop + (maxH - drawH) / 2);
+  ctx.drawImage(img, dx, dy, drawW, drawH);
+
+  const cleanTitle = String(titleText || "").trim().toUpperCase();
+  const cleanSize = String(sizeText || "").trim().toUpperCase();
+  const fontFamily = '"Alfa Slab One", "Lilita One", "Arial Black", sans-serif';
+
+  // Pita bawah Biru Cyan (#38b6ff)
+  const barTop = 892;
+  const barRadius = 22;
+  ctx.fillStyle = "#38b6ff";
+  ctx.beginPath();
+  ctx.moveTo(0, barTop + barRadius);
+  ctx.quadraticCurveTo(0, barTop, barRadius, barTop);
+  ctx.lineTo(size, barTop);
+  ctx.lineTo(size, size);
+  ctx.lineTo(0, size);
+  ctx.closePath();
+  ctx.fill();
+
+  // Tab miring Pink (#ff66c4) jika ukuran/berat tersedia
+  let tabBottomX = size;
+  if (cleanSize) {
+    ctx.font = `400 48px ${fontFamily}`;
+    const measuredSizeW = ctx.measureText(cleanSize).width;
+    const tabWidth = Math.min(320, Math.max(235, Math.round(measuredSizeW + 84)));
+    const tabTopX = size - tabWidth;
+    const slant = 52;
+    tabBottomX = tabTopX - slant;
+    const tabTopY = 874;
+    const tabR = 24;
+    const slopeLen = Math.hypot(slant, size - tabTopY);
+    const rx = (slant / slopeLen) * tabR;
+    const ry = ((size - tabTopY) / slopeLen) * tabR;
+
+    ctx.fillStyle = "#ff66c4";
+    ctx.beginPath();
+    ctx.moveTo(size, tabTopY);
+    ctx.lineTo(tabTopX + tabR, tabTopY);
+    ctx.quadraticCurveTo(tabTopX, tabTopY, tabTopX - rx, tabTopY + ry);
+    ctx.lineTo(tabBottomX, size);
+    ctx.lineTo(size, size);
+    ctx.closePath();
+    ctx.fill();
+
+    // Teks ukuran di dalam tab pink
+    let sizeFont = 48;
+    const maxTabTextW = tabWidth - 46;
+    while (sizeFont > 26) {
+      ctx.font = `400 ${sizeFont}px ${fontFamily}`;
+      if (ctx.measureText(cleanSize).width <= maxTabTextW) break;
+      sizeFont -= 2;
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const tabCenterX = size - (tabWidth + slant * 0.45) / 2;
+    ctx.fillText(cleanSize, tabCenterX, 942, maxTabTextW);
+  }
+
+  // Teks nama produk di dalam pita biru
+  if (cleanTitle) {
+    const leftPad = 26;
+    const leftMaxX = cleanSize ? (tabBottomX - 24) : (size - 26);
+    const availW = Math.max(200, leftMaxX - leftPad);
+
+    let singleFont = 50;
+    let fitsSingle = false;
+    while (singleFont >= 28) {
+      ctx.font = `400 ${singleFont}px ${fontFamily}`;
+      if (ctx.measureText(cleanTitle).width <= availW) {
+        fitsSingle = true;
+        break;
+      }
+      singleFont -= 2;
+    }
+
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+
+    if (fitsSingle) {
+      ctx.fillText(cleanTitle, leftPad, 948, availW);
+    } else {
+      let multiFont = 32;
+      let lines = [cleanTitle];
+      while (multiFont >= 22) {
+        ctx.font = `400 ${multiFont}px ${fontFamily}`;
+        lines = wrapCanvasRibbonLines(ctx, cleanTitle, availW);
+        const maxLineW = Math.max(...lines.map((l) => ctx.measureText(l).width));
+        if (maxLineW <= availW) break;
+        multiFont -= 2;
+      }
+      const lineStep = Math.round(multiFont * 1.12);
+      const startY = 948 - ((lines.length - 1) * lineStep) / 2;
+      lines.slice(0, 2).forEach((line, idx) => {
+        ctx.fillText(line, leftPad, startY + idx * lineStep, availW);
+      });
+    }
+  }
+
+  return {
+    canvas,
+    dataUrl: canvas.toDataURL("image/jpeg", 0.92)
+  };
+}
+
+function updateEditImagePreviewElements(srcUrl) {
+  const imgPreview = document.getElementById("editImagePreview");
+  const btnExternal = document.getElementById("btnOpenEditImageExternal");
+  const safeUrl = srcUrl || "https://images.unsplash.com/photo-1542838132-92c53300491e?w=500";
+  if (imgPreview) imgPreview.src = safeUrl;
+  if (btnExternal) btnExternal.href = srcUrl || "#";
+}
+
+function updateEditAutoRibbonStatusUi(enabled) {
+  const statusEl = document.getElementById("editAutoRibbonStatus");
+  const inputsWrap = document.getElementById("editAutoRibbonInputs");
+
+  if (inputsWrap) {
+    inputsWrap.classList.toggle("opacity-50", !enabled);
+    inputsWrap.classList.toggle("pointer-events-none", !enabled);
+  }
+  if (!statusEl) return;
+
+  if (enabled) {
+    if (selectedProductEditHasExistingRibbon) {
+      statusEl.textContent = "Manual aktif (hati-hati pita dobel)";
+      statusEl.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200";
+    } else {
+      statusEl.textContent = "Foto polos terdeteksi — pita otomatis dibuat";
+      statusEl.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-[#0077d6] border border-sky-200";
+    }
+  } else {
+    if (selectedProductEditHasExistingRibbon) {
+      statusEl.textContent = "Pita bawah terdeteksi — pakai foto asli (tidak dobel)";
+      statusEl.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200";
+    } else {
+      statusEl.textContent = "Nonaktif — upload foto polos apa adanya";
+      statusEl.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200";
+    }
+  }
+}
+
+async function refreshEditAutoRibbonPreview() {
+  const seq = ++editAutoRibbonRenderSeq;
+  processedProductEditBlob = null;
+  const enabled = Boolean(document.getElementById("editAutoRibbonEnabled")?.checked && selectedProductEditRawImage);
+  updateEditAutoRibbonStatusUi(enabled);
+
+  if (!selectedProductEditRawImage) {
+    processedProductEditBlob = null;
+    return;
+  }
+
+  if (!enabled) {
+    processedProductEditBlob = null;
+    updateEditImagePreviewElements(selectedProductEditRawDataUrl);
+    return;
+  }
+
+  const titleText = document.getElementById("editAutoRibbonName")?.value || "";
+  const sizeText = document.getElementById("editAutoRibbonSize")?.value || "";
+  const { canvas, dataUrl } = await renderShinemartRibbonCanvas(selectedProductEditRawImage, titleText, sizeText);
+  if (seq !== editAutoRibbonRenderSeq) return;
+
+  updateEditImagePreviewElements(dataUrl);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+  if (seq !== editAutoRibbonRenderSeq) return;
+  processedProductEditBlob = blob || null;
+}
+
+function handleEditAutoRibbonToggle() {
+  refreshEditAutoRibbonPreview();
+}
+
+function handleEditAutoRibbonTextInput() {
+  editAutoRibbonManualOverride = true;
+  refreshEditAutoRibbonPreview();
+}
+
+function syncEditAutoRibbonFromProductFields() {
+  if (!selectedProductEditRawImage || editAutoRibbonManualOverride) return;
+  const prodName = document.getElementById("editProductName")?.value || "";
+  const prodUnit = document.getElementById("editProductUnit")?.value || "";
+  const { titleText, sizeText } = parseShinemartRibbonText(prodName, prodUnit);
+  const nameEl = document.getElementById("editAutoRibbonName");
+  const sizeEl = document.getElementById("editAutoRibbonSize");
+  if (nameEl) nameEl.value = titleText;
+  if (sizeEl) sizeEl.value = sizeText;
+  if (document.getElementById("editAutoRibbonEnabled")?.checked) {
+    refreshEditAutoRibbonPreview();
   }
 }
 
@@ -1207,22 +1584,43 @@ function handleProductImageFileSelected(input) {
       return;
     }
     selectedProductEditFile = file;
+    editAutoRibbonManualOverride = false;
+    processedProductEditBlob = null;
+
     const label = document.getElementById("editProductImageFileLabel");
     if (label) {
       label.textContent = `${file.name} (${(file.size / 1024).toFixed(0)} KB)`;
     }
 
-    // Pratinjau lokal langsung seketika
     const reader = new FileReader();
     reader.onload = (e) => {
-      const imgPreview = document.getElementById("editImagePreview");
-      const btnExternal = document.getElementById("btnOpenEditImageExternal");
-      if (imgPreview && e.target && e.target.result) {
-        imgPreview.src = e.target.result;
-      }
-      if (btnExternal && e.target && e.target.result) {
-        btnExternal.href = e.target.result;
-      }
+      const dataUrl = e.target?.result;
+      if (!dataUrl) return;
+      selectedProductEditRawDataUrl = dataUrl;
+      updateEditImagePreviewElements(dataUrl);
+
+      const img = new Image();
+      img.onload = () => {
+        selectedProductEditRawImage = img;
+        const prodName = document.getElementById("editProductName")?.value || "";
+        const prodUnit = document.getElementById("editProductUnit")?.value || "";
+        const { titleText, sizeText } = parseShinemartRibbonText(prodName, prodUnit);
+
+        const nameEl = document.getElementById("editAutoRibbonName");
+        const sizeEl = document.getElementById("editAutoRibbonSize");
+        if (nameEl) nameEl.value = titleText;
+        if (sizeEl) sizeEl.value = sizeText;
+
+        selectedProductEditHasExistingRibbon = detectExistingBottomRibbon(img);
+
+        const box = document.getElementById("editAutoRibbonBox");
+        const toggle = document.getElementById("editAutoRibbonEnabled");
+        if (box) box.classList.remove("hidden");
+        if (toggle) toggle.checked = !selectedProductEditHasExistingRibbon;
+
+        refreshEditAutoRibbonPreview();
+      };
+      img.src = dataUrl;
     };
     reader.readAsDataURL(file);
   }
@@ -1233,6 +1631,7 @@ function handleProductImageFileSelected(input) {
  */
 function handleProductImageUrlInput(url) {
   selectedProductEditFile = null;
+  resetEditAutoRibbonState();
   const fileInput = document.getElementById("editProductImageFile");
   if (fileInput) fileInput.value = "";
   const label = document.getElementById("editProductImageFileLabel");
@@ -1339,15 +1738,34 @@ async function handleSaveEditedProduct(event) {
       if (btnSave) {
         btnSave.innerHTML = `<i class="fas fa-spinner fa-spin mr-1.5"></i> Mengupload Gambar ke Storage...`;
       }
-      const fileExt = selectedProductEditFile.name.split('.').pop() || 'jpg';
+
+      const useAutoRibbon = Boolean(document.getElementById("editAutoRibbonEnabled")?.checked && selectedProductEditRawImage);
+      let fileToUpload = selectedProductEditFile;
+      let fileExt = selectedProductEditFile.name.split('.').pop() || 'jpg';
+      let uploadContentType = selectedProductEditFile.type || "image/jpeg";
+
+      if (useAutoRibbon) {
+        if (!processedProductEditBlob) {
+          const rName = document.getElementById("editAutoRibbonName")?.value || name;
+          const rSize = document.getElementById("editAutoRibbonSize")?.value || unit;
+          const rendered = await renderShinemartRibbonCanvas(selectedProductEditRawImage, rName, rSize);
+          processedProductEditBlob = await new Promise((resolve) => rendered.canvas.toBlob(resolve, "image/jpeg", 0.92));
+        }
+        if (processedProductEditBlob) {
+          fileToUpload = processedProductEditBlob;
+          fileExt = "jpg";
+          uploadContentType = "image/jpeg";
+        }
+      }
+
       const cleanFileName = `prod_${id}_${Date.now()}.${fileExt}`;
 
       const { data: uploadData, error: uploadErr } = await supabaseClient.storage
         .from("products")
-        .upload(cleanFileName, selectedProductEditFile, {
+        .upload(cleanFileName, fileToUpload, {
           cacheControl: "3600",
           upsert: true,
-          contentType: selectedProductEditFile.type || "image/jpeg"
+          contentType: uploadContentType
         });
 
       if (uploadErr) {
