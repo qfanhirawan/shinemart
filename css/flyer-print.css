@@ -135,6 +135,9 @@
   --flyer-strike-color: #ff4fa3;
   --flyer-font-display: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
   --flyer-font-body: 'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif;
+  --flyer-font-scale: 1;
+  --flyer-price-scale: 1;
+  --flyer-badge-scale: 1;
 
   width: 794px;
   height: 1123px;
@@ -257,7 +260,7 @@
 .sm-flyer-sb-hot { background: linear-gradient(135deg, #ff66c4, #e043a5); }
 
 .sm-flyer-strip-text {
-  font-size: 9.5px;
+  font-size: clamp(8px, calc(9.5px * var(--flyer-font-scale, 1)), 12px);
   line-height: 1.2;
   color: #334155;
 }
@@ -265,7 +268,7 @@
 .sm-flyer-strip-text b {
   display: block;
   font-family: var(--flyer-font-display);
-  font-size: 10.5px;
+  font-size: clamp(9px, calc(10.5px * var(--flyer-font-scale, 1)), 13.5px);
   color: #0f172a;
   font-weight: 900;
 }
@@ -425,7 +428,7 @@
 }
 
 .sm-flyer-cell-title {
-  font-size: 11px;
+  font-size: calc(11px * var(--flyer-font-scale, 1));
   line-height: 1.18;
   margin-bottom: 3px;
   z-index: 2;
@@ -437,12 +440,12 @@
 
 .sm-flyer-row-five .sm-flyer-cell-title,
 .sm-flyer-board.is-compact-5 .sm-flyer-cell-title {
-  font-size: 10px;
-  min-height: 23px;
+  font-size: calc(10px * var(--flyer-font-scale, 1));
+  min-height: calc(23px * var(--flyer-font-scale, 1));
 }
 
 .sm-flyer-card-wide .sm-flyer-cell-title {
-  font-size: 12px;
+  font-size: calc(12px * var(--flyer-font-scale, 1));
 }
 
 .sm-flyer-t-brand {
@@ -465,7 +468,17 @@
   justify-content: center;
   padding: 2px;
   min-height: 0;
+  overflow: visible;
+}
+
+.sm-flyer-img-clip {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
+  pointer-events: none;
 }
 
 .sm-flyer-img-transform {
@@ -589,7 +602,7 @@
 }
 
 .sm-flyer-board.is-spacious-3 .sm-flyer-cell-title {
-  font-size: 12px;
+  font-size: calc(12px * var(--flyer-font-scale, 1));
 }
 
 .sm-flyer-board.is-spacious-3 .sm-flyer-p-main {
@@ -616,16 +629,18 @@
 
 /* Starburst & Designer Promo Badges (6 Retail Pack Styles) */
 .sm-flyer-starburst {
+  --sb-rot: 8deg;
   position: absolute;
-  top: -2px;
+  top: -1px;
   right: -1px;
   width: 54px;
   height: 54px;
-  z-index: 3;
+  z-index: 4;
   display: flex;
   align-items: center;
   justify-content: center;
-  transform: rotate(8deg);
+  transform-origin: top right;
+  transform: scale(var(--flyer-badge-scale, 1)) rotate(var(--sb-rot));
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.24));
   pointer-events: none;
 }
@@ -642,11 +657,11 @@
 }
 
 .sm-flyer-starburst.badge-starburst {
-  transform: rotate(8deg);
+  --sb-rot: 8deg;
 }
 
 .sm-flyer-starburst.badge-rosette_seal {
-  transform: rotate(-4deg);
+  --sb-rot: -4deg;
 }
 
 .sm-flyer-starburst.badge-rosette_seal .sm-flyer-sb-text {
@@ -654,7 +669,7 @@
 }
 
 .sm-flyer-starburst.badge-price_tag {
-  transform: rotate(7deg);
+  --sb-rot: 7deg;
 }
 
 .sm-flyer-starburst.badge-price_tag .sm-flyer-sb-text {
@@ -662,7 +677,7 @@
 }
 
 .sm-flyer-starburst.badge-flash_shield {
-  transform: rotate(0deg);
+  --sb-rot: 0deg;
 }
 
 .sm-flyer-starburst.badge-flash_shield .sm-flyer-sb-text {
@@ -670,9 +685,9 @@
 }
 
 .sm-flyer-starburst.badge-corner_ribbon {
-  top: -3px;
+  top: -2px;
   right: 1px;
-  transform: rotate(0deg);
+  --sb-rot: 0deg;
 }
 
 .sm-flyer-starburst.badge-corner_ribbon .sm-flyer-sb-text {
@@ -681,7 +696,7 @@
 }
 
 .sm-flyer-starburst.badge-neon_pill {
-  transform: rotate(-6deg);
+  --sb-rot: -6deg;
   filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.18));
 }
 
@@ -775,7 +790,10 @@
   flex-direction: column;
   align-items: flex-end;
   margin-top: 3px;
-  z-index: 2;
+  position: relative;
+  z-index: 5;
+  transform-origin: bottom right;
+  transform: scale(var(--flyer-price-scale, 1));
 }
 
 .sm-flyer-b1g1-pill {
@@ -1308,7 +1326,7 @@
 .sm-flyer-footer {
   text-align: center;
   color: #ffffff;
-  font-size: 10.5px;
+  font-size: clamp(8.5px, calc(10.5px * var(--flyer-font-scale, 1)), 14px);
   font-weight: 700;
   margin-top: 8px;
   flex-shrink: 0;
