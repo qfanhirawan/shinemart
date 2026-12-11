@@ -56,7 +56,7 @@
 
   <!-- Custom Styles System -->
   <link rel="stylesheet" href="css/styles.css">
-  <link rel="stylesheet" href="css/flyer-print.css?v=1.7">
+  <link rel="stylesheet" href="css/flyer-print.css?v=1.8">
 </head>
 
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-[#38b6ff] selection:text-white">
@@ -1557,6 +1557,68 @@
                 </button>
               </div>
               <input type="hidden" id="flyerFontStyleSelect" value="jakarta_clean">
+            </div>
+
+            <!-- Pengaturan Ukuran Font, Label Harga & Badge Promo -->
+            <div class="pt-2 border-t border-slate-100 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <label class="block text-[11px] font-bold text-slate-600 flex items-center gap-1.5">
+                  <i class="fas fa-sliders-h text-[#0077d6]"></i>
+                  <span>Atur Ukuran Elemen Flyer:</span>
+                </label>
+                <button type="button" onclick="resetFlyerElementSizes()"
+                  class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-lg text-[10px] transition">
+                  Reset 100%
+                </button>
+              </div>
+
+              <!-- 1. Ukuran Font (Nama Produk & Teks) -->
+              <div class="p-2 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-1">
+                <div class="flex items-center justify-between text-[10px]">
+                  <span class="font-bold text-slate-700">Ukuran Font (Nama Produk)</span>
+                  <span id="flyerFontScaleLabel" class="font-black text-[#0077d6] bg-sky-100 px-1.5 py-0.5 rounded">100%</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="stepFlyerElementSize('fontScale', -5)"
+                    class="w-6 h-6 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 font-black text-slate-700 text-[11px] shrink-0" title="Perkecil Font">−</button>
+                  <input type="range" id="flyerFontScaleInput" min="70" max="150" step="5" value="100"
+                    oninput="handleFlyerControlChange()" class="flex-1 accent-[#0077d6] cursor-pointer">
+                  <button type="button" onclick="stepFlyerElementSize('fontScale', 5)"
+                    class="w-6 h-6 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 font-black text-slate-700 text-[11px] shrink-0" title="Perbesar Font">+</button>
+                </div>
+              </div>
+
+              <!-- 2. Ukuran Label Harga -->
+              <div class="p-2 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-1">
+                <div class="flex items-center justify-between text-[10px]">
+                  <span class="font-bold text-slate-700">Ukuran Label Harga</span>
+                  <span id="flyerPriceScaleLabel" class="font-black text-[#0077d6] bg-sky-100 px-1.5 py-0.5 rounded">100%</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="stepFlyerElementSize('priceScale', -5)"
+                    class="w-6 h-6 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 font-black text-slate-700 text-[11px] shrink-0" title="Perkecil Label Harga">−</button>
+                  <input type="range" id="flyerPriceScaleInput" min="70" max="145" step="5" value="100"
+                    oninput="handleFlyerControlChange()" class="flex-1 accent-[#0077d6] cursor-pointer">
+                  <button type="button" onclick="stepFlyerElementSize('priceScale', 5)"
+                    class="w-6 h-6 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 font-black text-slate-700 text-[11px] shrink-0" title="Perbesar Label Harga">+</button>
+                </div>
+              </div>
+
+              <!-- 3. Ukuran Badge Promo -->
+              <div class="p-2 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-1">
+                <div class="flex items-center justify-between text-[10px]">
+                  <span class="font-bold text-slate-700">Ukuran Badge Promo</span>
+                  <span id="flyerBadgeScaleLabel" class="font-black text-[#e043a5] bg-pink-100 px-1.5 py-0.5 rounded">100%</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="stepFlyerElementSize('badgeScale', -5)"
+                    class="w-6 h-6 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 font-black text-slate-700 text-[11px] shrink-0" title="Perkecil Badge Promo">−</button>
+                  <input type="range" id="flyerBadgeScaleInput" min="65" max="150" step="5" value="100"
+                    oninput="handleFlyerControlChange()" class="flex-1 accent-[#e043a5] cursor-pointer">
+                  <button type="button" onclick="stepFlyerElementSize('badgeScale', 5)"
+                    class="w-6 h-6 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 font-black text-slate-700 text-[11px] shrink-0" title="Perbesar Badge Promo">+</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -3483,7 +3545,7 @@
   <!-- Script Khusus Admin -->
   <script src="js/admin.js?v=5.4-barcode-support"></script>
   <script src="js/admin-orders.js"></script>
-  <script src="js/admin-flyer.js?v=1.7"></script>
+  <script src="js/admin-flyer.js?v=1.8"></script>
 
   <!-- Sidebar & Tab Switcher Controller -->
   <script>
