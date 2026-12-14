@@ -49,6 +49,9 @@
   <!-- Supabase JS Client CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
+  <!-- html2canvas CDN untuk Export PNG HD Flyer & Spanduk -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
   <!-- Google Fonts untuk Varian Tipografi Flyer A4 -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -56,7 +59,7 @@
 
   <!-- Custom Styles System -->
   <link rel="stylesheet" href="css/styles.css">
-  <link rel="stylesheet" href="css/flyer-print.css?v=1.9">
+  <link rel="stylesheet" href="css/flyer-print.css?v=2.0">
 </head>
 
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-[#38b6ff] selection:text-white">
@@ -1333,7 +1336,13 @@
             <button type="button" onclick="printFlyerA4()"
               class="w-full py-3 bg-gradient-to-r from-[#38b6ff] to-[#0077d6] hover:from-[#0099ff] hover:to-[#005fa8] text-white font-extrabold rounded-2xl text-xs sm:text-sm shadow-md shadow-sky-400/25 transition flex items-center justify-center gap-2">
               <i class="fas fa-file-pdf"></i>
-              <span>Cetak / Simpan PDF (Ukuran A4)</span>
+              <span id="flyerPrintBtnText">Cetak / Simpan PDF (Ukuran A4)</span>
+            </button>
+
+            <button type="button" id="btnDownloadFlyerPng" onclick="downloadFlyerImage()"
+              class="w-full py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold rounded-2xl text-xs shadow-sm transition flex items-center justify-center gap-2">
+              <i class="fas fa-download"></i>
+              <span>Download Gambar PNG (HD)</span>
             </button>
           </div>
 
@@ -1344,6 +1353,38 @@
               <span>1. Pilihan Layout &amp; Tema Warna</span>
             </div>
 
+            <!-- Format & Orientasi Kanvas -->
+            <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <label class="text-[11px] font-bold text-slate-700">Format &amp; Orientasi Kanvas:</label>
+                <span class="text-[9.5px] font-extrabold text-[#0077d6] bg-sky-100 px-2 py-0.5 rounded-full">Portrait &amp; Landscape</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" data-flyer-canvas-mode="a4_portrait" onclick="setFlyerCanvasMode('a4_portrait')"
+                  class="p-2 rounded-xl border-2 border-[#0077d6] bg-sky-50 text-[#0077d6] font-extrabold text-[10.5px] text-left transition shadow-sm">
+                  <div class="flex items-center gap-1.5"><i class="fas fa-file-alt"></i><span>A4 Berdiri</span></div>
+                  <div class="text-[9.5px] opacity-75 font-semibold">210×297 mm</div>
+                </button>
+                <button type="button" data-flyer-canvas-mode="a4_landscape" onclick="setFlyerCanvasMode('a4_landscape')"
+                  class="p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10.5px] text-left transition">
+                  <div class="flex items-center gap-1.5"><i class="fas fa-pager"></i><span>A4 Landscape</span></div>
+                  <div class="text-[9.5px] opacity-75 font-semibold">297×210 mm</div>
+                </button>
+                <button type="button" data-flyer-canvas-mode="tv_169" onclick="setFlyerCanvasMode('tv_169')"
+                  class="p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10.5px] text-left transition">
+                  <div class="flex items-center gap-1.5"><i class="fas fa-tv"></i><span>TV / Kasir 16:9</span></div>
+                  <div class="text-[9.5px] opacity-75 font-semibold">1280×720 px</div>
+                </button>
+                <button type="button" data-flyer-canvas-mode="banner_31" onclick="setFlyerCanvasMode('banner_31')"
+                  class="p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10.5px] text-left transition">
+                  <div class="flex items-center gap-1.5"><i class="fas fa-arrows-alt-h"></i><span>Spanduk 3:1</span></div>
+                  <div class="text-[9.5px] opacity-75 font-semibold">1350×450 px</div>
+                </button>
+              </div>
+              <input type="hidden" id="flyerCanvasModeSelect" value="a4_portrait">
+            </div>
+
+            <div id="flyerPortraitLayoutsWrap" class="space-y-3">
             <div class="grid grid-cols-2 gap-2">
               <button type="button" data-flyer-layout="bento_16" onclick="setFlyerLayoutMode('bento_16')"
                 class="p-2 rounded-xl border-2 border-[#0077d6] bg-sky-50 text-[#0077d6] font-extrabold text-[11px] text-left transition shadow-sm">
@@ -1366,7 +1407,6 @@
                 <div class="text-[10px] opacity-75 font-semibold">20 Produk / Hal</div>
               </button>
             </div>
-            <input type="hidden" id="flyerLayoutModeSelect" value="bento_16">
 
             <!-- Smart Layout Generator (10 - 20 Slot per Halaman) -->
             <div class="p-3 rounded-2xl bg-gradient-to-br from-sky-50/90 to-pink-50/60 border border-sky-200/80 space-y-2">
@@ -1400,6 +1440,49 @@
               </div>
               <div id="flyerSmartLayoutFormula" class="text-[10px] font-bold text-slate-500">Komposisi: Bento 2 Hero + 5 + 5</div>
             </div>
+            </div>
+
+            <!-- Preset Layout Khusus Landscape & Spanduk -->
+            <div id="flyerLandscapeLayoutsWrap" class="hidden space-y-2">
+              <div class="flex items-center justify-between">
+                <label class="text-[11px] font-bold text-slate-700">Pilihan Grid Landscape (6 Gaya):</label>
+                <span class="text-[9.5px] font-extrabold text-[#e043a5] bg-pink-50 px-2 py-0.5 rounded-full">Memanjang</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" data-flyer-layout="land_bento_9" onclick="setFlyerLayoutMode('land_bento_9')"
+                  class="p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[11px] text-left transition">
+                  <div>Bento Landscape</div>
+                  <div class="text-[10px] opacity-75 font-semibold">9 Produk (2 Hero + 7)</div>
+                </button>
+                <button type="button" data-flyer-layout="land_grid_10" onclick="setFlyerLayoutMode('land_grid_10')"
+                  class="p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[11px] text-left transition">
+                  <div>Grid TV 5×2</div>
+                  <div class="text-[10px] opacity-75 font-semibold">10 Produk Besar</div>
+                </button>
+                <button type="button" data-flyer-layout="land_grid_12" onclick="setFlyerLayoutMode('land_grid_12')"
+                  class="p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[11px] text-left transition">
+                  <div>Grid Rapi 6×2</div>
+                  <div class="text-[10px] opacity-75 font-semibold">12 Produk</div>
+                </button>
+                <button type="button" data-flyer-layout="land_grid_15" onclick="setFlyerLayoutMode('land_grid_15')"
+                  class="p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[11px] text-left transition">
+                  <div>Grid Padat 5×3</div>
+                  <div class="text-[10px] opacity-75 font-semibold">15 Produk</div>
+                </button>
+                <button type="button" data-flyer-layout="banner_row_6" onclick="setFlyerLayoutMode('banner_row_6')"
+                  class="p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[11px] text-left transition">
+                  <div>Spanduk 1 Baris</div>
+                  <div class="text-[10px] opacity-75 font-semibold">6 Produk Sejajar</div>
+                </button>
+                <button type="button" data-flyer-layout="banner_row_8" onclick="setFlyerLayoutMode('banner_row_8')"
+                  class="p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[11px] text-left transition">
+                  <div>Spanduk Rapat</div>
+                  <div class="text-[10px] opacity-75 font-semibold">8 Produk Sejajar</div>
+                </button>
+              </div>
+            </div>
+
+            <input type="hidden" id="flyerLayoutModeSelect" value="bento_16">
 
             <div>
               <label class="block text-[11px] font-bold text-slate-600 mb-1">Tema Warna Kotak Harga &amp; Stiker:</label>
@@ -1640,16 +1723,31 @@
                 Reset Default
               </button>
             </div>
-            <p class="text-[11px] text-slate-400 leading-relaxed">
-              Upload gambar desain berukuran A4 (210×297 mm). Bagian atas gambar tampil otomatis sebagai header, dan sisanya menjadi latar belakang layout produk.
+            <p id="flyerBgHelpText" class="text-[11px] text-slate-400 leading-relaxed">
+              Upload gambar desain berukuran A4 (210×297 mm). Bagian atas atau kiri gambar tampil otomatis sebagai header, dan sisanya menjadi latar belakang layout produk.
             </p>
 
             <div>
+              <label class="block font-bold text-slate-700 mb-1.5">Posisi Area Header Custom:</label>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" data-flyer-header-pos="top" onclick="setFlyerHeaderPosition('top')"
+                  class="py-1.5 px-2.5 rounded-xl border-2 border-[#0077d6] bg-sky-50 text-[#0077d6] font-extrabold text-[10.5px] transition flex items-center justify-center gap-1.5">
+                  <i class="fas fa-arrow-up"></i><span>Di Atas (Horizontal)</span>
+                </button>
+                <button type="button" data-flyer-header-pos="left" onclick="setFlyerHeaderPosition('left')"
+                  class="py-1.5 px-2.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10.5px] transition flex items-center justify-center gap-1.5">
+                  <i class="fas fa-columns"></i><span>Di Samping Kiri</span>
+                </button>
+              </div>
+              <input type="hidden" id="flyerHeaderPosSelect" value="top">
+            </div>
+
+            <div>
               <div class="flex items-center justify-between mb-1">
-                <label class="font-bold text-slate-700">Tinggi Area Header</label>
+                <label id="flyerHeaderSizeTitle" class="font-bold text-slate-700">Tinggi Area Header</label>
                 <span id="flyerHeaderHeightLabel" class="font-black text-[#0077d6]">146px</span>
               </div>
-              <input type="range" id="flyerHeaderHeightInput" min="60" max="260" value="146"
+              <input type="range" id="flyerHeaderHeightInput" min="60" max="340" value="146"
                 oninput="handleFlyerControlChange()" class="w-full accent-[#0077d6] cursor-pointer">
             </div>
 
@@ -1792,6 +1890,8 @@
                 <div class="flex items-center gap-1.5 pl-1.5 border-l border-slate-200">
                   <span class="font-bold text-slate-500 text-[11px] hidden sm:inline">Preview:</span>
                   <select id="flyerZoomSelect" onchange="handleFlyerControlChange()" class="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-700 text-[11px]">
+                    <option value="50">50%</option>
+                    <option value="55">55%</option>
                     <option value="65">65%</option>
                     <option value="75">75%</option>
                     <option value="85" selected>85%</option>
@@ -1846,51 +1946,53 @@
             <div id="smFlyerZoomWrap" class="sm-flyer-zoom-wrap">
               <div id="smFlyerA4" class="sm-flyer-a4">
                 <div id="smFlyerHeaderSlot" class="sm-flyer-header-slot">
-                  <span class="sm-flyer-header-guide">Area Header Custom (Tampil dari Gambar Background A4)</span>
+                  <span id="smFlyerHeaderGuideText" class="sm-flyer-header-guide">Area Header Custom (Tampil dari Gambar Background)</span>
                 </div>
 
-                <div id="smFlyerInfoStrip" class="sm-flyer-info-strip">
-                  <div class="sm-flyer-strip-item">
-                    <div class="sm-flyer-strip-badge sm-flyer-sb-sky" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="9"/>
-                        <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 0 0 18 13.5 13.5 0 0 0 0-18"/>
-                      </svg>
+                <div id="smFlyerBodyCol" class="sm-flyer-body-col">
+                  <div id="smFlyerInfoStrip" class="sm-flyer-info-strip">
+                    <div class="sm-flyer-strip-item">
+                      <div class="sm-flyer-strip-badge sm-flyer-sb-sky" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="9"/>
+                          <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 0 0 18 13.5 13.5 0 0 0 0-18"/>
+                        </svg>
+                      </div>
+                      <div class="sm-flyer-strip-text">
+                        <b id="smFlyerStripWebTitleView">shinemart.id</b>
+                        <span id="smFlyerStripWebSubView">Cek harga &amp; stok terbaru</span>
+                      </div>
                     </div>
-                    <div class="sm-flyer-strip-text">
-                      <b id="smFlyerStripWebTitleView">shinemart.id</b>
-                      <span id="smFlyerStripWebSubView">Cek harga &amp; stok terbaru</span>
+                    <div class="sm-flyer-strip-item">
+                      <div class="sm-flyer-strip-badge sm-flyer-sb-wa" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M12.04 2a9.9 9.9 0 0 0-8.58 14.84L2 22l5.31-1.39A9.9 9.9 0 1 0 12.04 2Zm0 18.08a8.18 8.18 0 0 1-4.17-1.14l-.3-.18-3.15.83.84-3.07-.2-.31a8.2 8.2 0 1 1 6.98 3.87Zm4.5-6.15c-.25-.12-1.46-.72-1.69-.8-.22-.08-.39-.12-.55.12-.17.25-.64.8-.79.96-.14.17-.29.19-.54.06-.25-.12-1.04-.38-1.98-1.22-.73-.65-1.22-1.46-1.37-1.7-.14-.25-.01-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.55-1.33-.76-1.82-.2-.48-.4-.41-.55-.42h-.47c-.17 0-.43.06-.66.31-.23.25-.86.84-.86 2.05 0 1.21.88 2.38 1 2.54.13.17 1.73 2.64 4.19 3.7.59.25 1.04.41 1.4.52.59.19 1.13.16 1.55.1.47-.07 1.46-.6 1.67-1.17.2-.58.2-1.07.14-1.17-.06-.1-.22-.17-.47-.29Z"/>
+                        </svg>
+                      </div>
+                      <div class="sm-flyer-strip-text">
+                        <b id="smFlyerStripWaTitleView">0851-9896-3411</b>
+                        <span id="smFlyerStripWaSubView">Langsung terhubung kasir</span>
+                      </div>
+                    </div>
+                    <div class="sm-flyer-strip-item">
+                      <div class="sm-flyer-strip-badge sm-flyer-sb-hot" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="9"/>
+                          <path d="M12 7v5l3.2 2"/>
+                        </svg>
+                      </div>
+                      <div class="sm-flyer-strip-text">
+                        <b id="smFlyerStripHourTitleView">07.00 - 22.00 WIB</b>
+                        <span id="smFlyerStripHourSubView">Jl. Utan Jati No.32A</span>
+                      </div>
                     </div>
                   </div>
-                  <div class="sm-flyer-strip-item">
-                    <div class="sm-flyer-strip-badge sm-flyer-sb-wa" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M12.04 2a9.9 9.9 0 0 0-8.58 14.84L2 22l5.31-1.39A9.9 9.9 0 1 0 12.04 2Zm0 18.08a8.18 8.18 0 0 1-4.17-1.14l-.3-.18-3.15.83.84-3.07-.2-.31a8.2 8.2 0 1 1 6.98 3.87Zm4.5-6.15c-.25-.12-1.46-.72-1.69-.8-.22-.08-.39-.12-.55.12-.17.25-.64.8-.79.96-.14.17-.29.19-.54.06-.25-.12-1.04-.38-1.98-1.22-.73-.65-1.22-1.46-1.37-1.7-.14-.25-.01-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.55-1.33-.76-1.82-.2-.48-.4-.41-.55-.42h-.47c-.17 0-.43.06-.66.31-.23.25-.86.84-.86 2.05 0 1.21.88 2.38 1 2.54.13.17 1.73 2.64 4.19 3.7.59.25 1.04.41 1.4.52.59.19 1.13.16 1.55.1.47-.07 1.46-.6 1.67-1.17.2-.58.2-1.07.14-1.17-.06-.1-.22-.17-.47-.29Z"/>
-                      </svg>
-                    </div>
-                    <div class="sm-flyer-strip-text">
-                      <b id="smFlyerStripWaTitleView">0851-9896-3411</b>
-                      <span id="smFlyerStripWaSubView">Langsung terhubung kasir</span>
-                    </div>
-                  </div>
-                  <div class="sm-flyer-strip-item">
-                    <div class="sm-flyer-strip-badge sm-flyer-sb-hot" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="9"/>
-                        <path d="M12 7v5l3.2 2"/>
-                      </svg>
-                    </div>
-                    <div class="sm-flyer-strip-text">
-                      <b id="smFlyerStripHourTitleView">07.00 - 22.00 WIB</b>
-                      <span id="smFlyerStripHourSubView">Jl. Utan Jati No.32A</span>
-                    </div>
-                  </div>
-                </div>
 
-                <div id="smFlyerBoard" class="sm-flyer-board"></div>
+                  <div id="smFlyerBoard" class="sm-flyer-board"></div>
 
-                <div id="smFlyerFooter" class="sm-flyer-footer">
-                  *Berlaku di Shinemart Utan Jati, Kalideres - Jakarta Barat &bull; Selama persediaan masih ada &bull; Belanja online di shinemart.id
+                  <div id="smFlyerFooter" class="sm-flyer-footer">
+                    *Berlaku di Shinemart Utan Jati, Kalideres - Jakarta Barat &bull; Selama persediaan masih ada &bull; Belanja online di shinemart.id
+                  </div>
                 </div>
               </div>
             </div>
@@ -3618,7 +3720,7 @@
   <!-- Script Khusus Admin -->
   <script src="js/admin.js?v=5.6-storage-fix"></script>
   <script src="js/admin-orders.js"></script>
-  <script src="js/admin-flyer.js?v=1.8"></script>
+  <script src="js/admin-flyer.js?v=2.0"></script>
 
   <!-- Sidebar & Tab Switcher Controller -->
   <script>
