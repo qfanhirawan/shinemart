@@ -10,6 +10,77 @@ const FLYER_STORAGE_BG_KEY = "shinemart_flyer_custom_bg_v1";
 const FLYER_STORAGE_CFG_KEY = "shinemart_flyer_config_v1";
 const FLYER_STORAGE_TRANSFORMS_KEY = "shinemart_flyer_photo_transforms_v1";
 
+const FLYER_CANVAS_SPECS = {
+  a4_portrait: {
+    width: 794,
+    height: 1123,
+    cssClass: "",
+    isLandscape: false,
+    printSize: "A4 portrait",
+    printW: "210mm",
+    printH: "297mm",
+    defaultHeaderPos: "top",
+    defaultHeaderSize: 146,
+    defaultLayout: "bento_16",
+    defaultZoom: 85,
+    defaultInfoStrip: true,
+    label: "A4 Berdiri",
+    pdfBtnLabel: "Cetak / Simpan PDF (Ukuran A4)",
+    bgHint: "Upload gambar desain A4 Berdiri (210×297 mm). Bagian atas gambar tampil sebagai header, sisanya menjadi latar belakang layout produk."
+  },
+  a4_landscape: {
+    width: 1123,
+    height: 794,
+    cssClass: "canvas-a4_landscape",
+    isLandscape: true,
+    printSize: "A4 landscape",
+    printW: "297mm",
+    printH: "210mm",
+    defaultHeaderPos: "left",
+    defaultHeaderSize: 236,
+    defaultLayout: "land_bento_9",
+    defaultZoom: 65,
+    defaultInfoStrip: true,
+    label: "A4 Landscape",
+    pdfBtnLabel: "Cetak / Simpan PDF (A4 Landscape)",
+    bgHint: "Upload gambar desain A4 Landscape (297×210 mm). Area Samping Kiri atau Atas tampil sebagai header custom Anda."
+  },
+  tv_169: {
+    width: 1280,
+    height: 720,
+    cssClass: "canvas-tv_169",
+    isLandscape: true,
+    printSize: "297mm 167mm",
+    printW: "297mm",
+    printH: "167mm",
+    defaultHeaderPos: "top",
+    defaultHeaderSize: 84,
+    defaultLayout: "land_grid_10",
+    defaultZoom: 55,
+    defaultInfoStrip: true,
+    label: "TV / Kasir 16:9",
+    pdfBtnLabel: "Cetak / Simpan PDF (Layar 16:9)",
+    bgHint: "Upload gambar widescreen 16:9 (misal 1920×1080 px). Sangat pas untuk layar TV/monitor kasir atau Download PNG HD."
+  },
+  banner_31: {
+    width: 1350,
+    height: 450,
+    cssClass: "canvas-banner_31",
+    isLandscape: true,
+    printSize: "300mm 100mm",
+    printW: "300mm",
+    printH: "100mm",
+    defaultHeaderPos: "left",
+    defaultHeaderSize: 270,
+    defaultLayout: "banner_row_6",
+    defaultZoom: 55,
+    defaultInfoStrip: false,
+    label: "Spanduk 3:1",
+    pdfBtnLabel: "Cetak / Simpan PDF (Spanduk 3:1)",
+    bgHint: "Upload gambar spanduk rasio 3:1 (misal 150×50 cm / 300×100 cm). Gunakan tombol Download Gambar PNG (HD) untuk percetakan MMT."
+  }
+};
+
 const FLYER_LAYOUTS = {
   bento_16: {
     label: "Bento Paling Murah (16 Produk)",
@@ -66,6 +137,89 @@ const FLYER_LAYOUTS = {
       { cls: "sm-flyer-row sm-flyer-row-four", slots: [8, 9, 10, 11] },
       { cls: "sm-flyer-row sm-flyer-row-four", slots: [12, 13, 14, 15] },
       { cls: "sm-flyer-row sm-flyer-row-four", slots: [16, 17, 18, 19] }
+    ]
+  },
+  land_bento_9: {
+    label: "Bento Landscape (9 Produk)",
+    formula: "2 Hero Kiri + 2 + 5 Bawah",
+    slotCount: 9,
+    wideSlots: new Set([0, 1]),
+    isCompact5: false,
+    isSpacious3: false,
+    isLand3Rows: false,
+    isLandscape: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-land-bento", slots: [0, 1, 2, 3] },
+      { cls: "sm-flyer-row sm-flyer-row-five", slots: [4, 5, 6, 7, 8] }
+    ]
+  },
+  land_grid_10: {
+    label: "Grid TV 5×2 (10 Produk)",
+    formula: "Grid 5 × 2 Baris Besar",
+    slotCount: 10,
+    wideSlots: new Set(),
+    isCompact5: false,
+    isSpacious3: false,
+    isLand3Rows: false,
+    isLandscape: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-five", slots: [0, 1, 2, 3, 4] },
+      { cls: "sm-flyer-row sm-flyer-row-five", slots: [5, 6, 7, 8, 9] }
+    ]
+  },
+  land_grid_12: {
+    label: "Grid Rapi 6×2 (12 Produk)",
+    formula: "Grid 6 × 2 Baris",
+    slotCount: 12,
+    wideSlots: new Set(),
+    isCompact5: false,
+    isSpacious3: false,
+    isLand3Rows: false,
+    isLandscape: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-six", slots: [0, 1, 2, 3, 4, 5] },
+      { cls: "sm-flyer-row sm-flyer-row-six", slots: [6, 7, 8, 9, 10, 11] }
+    ]
+  },
+  land_grid_15: {
+    label: "Grid Padat 5×3 (15 Produk)",
+    formula: "Grid 5 × 3 Baris",
+    slotCount: 15,
+    wideSlots: new Set(),
+    isCompact5: false,
+    isSpacious3: false,
+    isLand3Rows: true,
+    isLandscape: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-five", slots: [0, 1, 2, 3, 4] },
+      { cls: "sm-flyer-row sm-flyer-row-five", slots: [5, 6, 7, 8, 9] },
+      { cls: "sm-flyer-row sm-flyer-row-five", slots: [10, 11, 12, 13, 14] }
+    ]
+  },
+  banner_row_6: {
+    label: "Spanduk 1 Baris (6 Produk)",
+    formula: "Deretan 6 Produk Sejajar",
+    slotCount: 6,
+    wideSlots: new Set(),
+    isCompact5: false,
+    isSpacious3: false,
+    isLand3Rows: false,
+    isLandscape: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-six", slots: [0, 1, 2, 3, 4, 5] }
+    ]
+  },
+  banner_row_8: {
+    label: "Spanduk Rapat (8 Produk)",
+    formula: "Deretan 8 Produk Sejajar",
+    slotCount: 8,
+    wideSlots: new Set(),
+    isCompact5: false,
+    isSpacious3: false,
+    isLand3Rows: false,
+    isLandscape: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-eight", slots: [0, 1, 2, 3, 4, 5, 6, 7] }
     ]
   }
 };
@@ -198,6 +352,7 @@ const FLYER_FONT_STYLES = {
 };
 
 const DEFAULT_FLYER_CONFIG = {
+  canvasMode: "a4_portrait",
   layoutMode: "bento_16",
   colorTheme: "classic",
   labelStyle: "classic_box",
@@ -206,7 +361,9 @@ const DEFAULT_FLYER_CONFIG = {
   fontScale: 100,
   priceScale: 100,
   badgeScale: 100,
+  headerPos: "top",
   headerHeight: 146,
+  headerWidth: 236,
   showGuide: false,
   showInfoStrip: true,
   cleanPhotoCaption: true,
@@ -256,9 +413,14 @@ const FLYER_ROSETTE_POINTS = (() => {
   return pts.join(" ");
 })();
 
+function getActiveCanvasSpec() {
+  return FLYER_CANVAS_SPECS[flyerConfig.canvasMode] || FLYER_CANVAS_SPECS.a4_portrait;
+}
+
 function getActiveLayoutSpec() {
   const mode = String(flyerConfig.layoutMode || "bento_16");
-  if (mode.startsWith("smart_")) {
+  const canvasSpec = getActiveCanvasSpec();
+  if (!canvasSpec.isLandscape && mode.startsWith("smart_")) {
     const count = Math.min(20, Math.max(10, parseInt(mode.replace("smart_", ""), 10) || 16));
     const bp = SMART_FLYER_BLUEPRINTS[count] || SMART_FLYER_BLUEPRINTS[16];
     return {
@@ -268,43 +430,78 @@ function getActiveLayoutSpec() {
       wideSlots: bp.wideSlots instanceof Set ? bp.wideSlots : new Set(bp.wideSlots || []),
       isCompact5: !!bp.isCompact5,
       isSpacious3: !!bp.isSpacious3,
+      isLand3Rows: false,
       rows: bp.rows
     };
   }
-  return FLYER_LAYOUTS[mode] || FLYER_LAYOUTS.bento_16;
+  const spec = FLYER_LAYOUTS[mode];
+  if (spec) return spec;
+  return FLYER_LAYOUTS[canvasSpec.defaultLayout] || FLYER_LAYOUTS.bento_16;
 }
 
 function getDefaultFlyerBackgroundDataUrl() {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 794 1123" width="794" height="1123">
+  const spec = getActiveCanvasSpec();
+  const w = spec.width;
+  const h = spec.height;
+  const isHeaderLeft = (flyerConfig.headerPos || spec.defaultHeaderPos) === "left";
+
+  let headerArtHtml = "";
+  if (isHeaderLeft) {
+    const hw = Math.min(340, Math.max(180, Number(flyerConfig.headerWidth) || spec.defaultHeaderSize));
+    const cx = Math.round(hw / 2);
+    const cy = Math.round(h / 2);
+    const titleSize = h <= 480 ? 30 : 35;
+    const pillW = Math.min(hw - 20, 196);
+    headerArtHtml = `
+      <rect x="0" y="0" width="${hw}" height="${h}" fill="#003966" fill-opacity="0.22"/>
+      <text x="${cx}" y="${cy - 44}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="${titleSize}" font-weight="900" font-style="italic" fill="#ffe600" stroke="#003966" stroke-width="5" paint-order="stroke">PALING</text>
+      <text x="${cx}" y="${cy - 8}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="${titleSize + 2}" font-weight="900" font-style="italic" fill="#ffffff" stroke="#b82b82" stroke-width="5" paint-order="stroke">MURAH</text>
+      <text x="${cx}" y="${cy + 20}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11.5" font-weight="800" fill="#e0f2fe">SHINEMART MINIMARKET</text>
+      <rect x="${cx - pillW / 2}" y="${cy + 36}" width="${pillW}" height="24" rx="12" fill="#ffe600"/>
+      <text x="${cx}" y="${cy + 52}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="9.5" font-weight="900" fill="#0f172a">UPLOAD BG CUSTOM DI KIRI</text>
+    `;
+  } else {
+    const cx = Math.round(w / 2);
+    const hh = Number(flyerConfig.headerHeight) || spec.defaultHeaderSize;
+    const isShortTop = hh <= 105;
+    const pillW = 248;
+    headerArtHtml = isShortTop ? `
+      <text x="${cx}" y="44" text-anchor="middle" font-family="Segoe UI, Arial" font-size="34" font-weight="900" font-style="italic" fill="#ffe600" stroke="#003966" stroke-width="5" paint-order="stroke">PALING MURAH • SHINEMART</text>
+      <rect x="${cx - 140}" y="56" width="280" height="20" rx="10" fill="#ffe600"/>
+      <text x="${cx}" y="70" text-anchor="middle" font-family="Segoe UI, Arial" font-size="10" font-weight="900" fill="#0f172a">UPLOAD GAMBAR HEADER 16:9 / CUSTOM DI KIRI</text>
+    ` : `
+      <text x="${cx}" y="64" text-anchor="middle" font-family="Segoe UI, Arial" font-size="38" font-weight="900" font-style="italic" fill="#ffe600" stroke="#003966" stroke-width="5" paint-order="stroke">PALING MURAH</text>
+      <text x="${cx}" y="96" text-anchor="middle" font-family="Segoe UI, Arial" font-size="15" font-weight="800" fill="#ffffff">SHINEMART MINIMARKET &amp; FROZEN FOOD</text>
+      <rect x="${cx - pillW / 2}" y="108" width="${pillW}" height="24" rx="12" fill="#ffe600"/>
+      <text x="${cx}" y="124" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" font-weight="900" fill="#0f172a">UPLOAD GAMBAR CUSTOM DI PANEL KIRI</text>
+    `;
+  }
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
     <defs>
       <linearGradient id="smBgGrad" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#006bc2"/>
-        <stop offset="20%" stop-color="#0088ee"/>
-        <stop offset="65%" stop-color="#0077d6"/>
+        <stop offset="22%" stop-color="#0088ee"/>
+        <stop offset="68%" stop-color="#0077d6"/>
         <stop offset="100%" stop-color="#005299"/>
       </linearGradient>
-      <radialGradient id="smPinkGlow" cx="50%" cy="10%" r="45%">
+      <radialGradient id="smPinkGlow" cx="35%" cy="15%" r="55%">
         <stop offset="0%" stop-color="#ff66c4" stop-opacity="0.45"/>
         <stop offset="100%" stop-color="#ff66c4" stop-opacity="0"/>
       </radialGradient>
     </defs>
-    <rect width="794" height="1123" fill="url(#smBgGrad)"/>
-    <rect width="794" height="420" fill="url(#smPinkGlow)"/>
-    <circle cx="40" cy="1080" r="140" fill="#38b6ff" fill-opacity="0.16"/>
-    <circle cx="760" cy="960" r="180" fill="#ff66c4" fill-opacity="0.15"/>
-    <circle cx="740" cy="40" r="130" fill="#38b6ff" fill-opacity="0.18"/>
-    <g opacity="0.14" fill="#ffffff">
-      <polygon points="397,85 110,0 185,0"/>
-      <polygon points="397,85 260,0 330,0"/>
-      <polygon points="397,85 450,0 520,0"/>
-      <polygon points="397,85 595,0 675,0"/>
-      <polygon points="397,85 794,30 794,95"/>
-      <polygon points="397,85 0,30 0,95"/>
+    <rect width="${w}" height="${h}" fill="url(#smBgGrad)"/>
+    <rect width="${w}" height="${Math.round(h * 0.55)}" fill="url(#smPinkGlow)"/>
+    <circle cx="40" cy="${h - 40}" r="140" fill="#38b6ff" fill-opacity="0.16"/>
+    <circle cx="${w - 40}" cy="${h - 80}" r="180" fill="#ff66c4" fill-opacity="0.15"/>
+    <circle cx="${w - 50}" cy="40" r="130" fill="#38b6ff" fill-opacity="0.18"/>
+    <g opacity="0.13" fill="#ffffff">
+      <polygon points="${Math.round(w * 0.5)},85 ${Math.round(w * 0.14)},0 ${Math.round(w * 0.24)},0"/>
+      <polygon points="${Math.round(w * 0.5)},85 ${Math.round(w * 0.34)},0 ${Math.round(w * 0.43)},0"/>
+      <polygon points="${Math.round(w * 0.5)},85 ${Math.round(w * 0.56)},0 ${Math.round(w * 0.65)},0"/>
+      <polygon points="${Math.round(w * 0.5)},85 ${Math.round(w * 0.76)},0 ${Math.round(w * 0.86)},0"/>
     </g>
-    <text x="397" y="64" text-anchor="middle" font-family="Segoe UI, Arial" font-size="38" font-weight="900" font-style="italic" fill="#ffe600" stroke="#003966" stroke-width="5" paint-order="stroke">PALING MURAH</text>
-    <text x="397" y="96" text-anchor="middle" font-family="Segoe UI, Arial" font-size="15" font-weight="800" fill="#ffffff">SHINEMART MINIMARKET &amp; FROZEN FOOD</text>
-    <rect x="277" y="108" width="240" height="24" rx="12" fill="#ffe600"/>
-    <text x="397" y="124" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" font-weight="900" fill="#0f172a">UPLOAD GAMBAR A4 CUSTOM DI PANEL KIRI</text>
+    ${headerArtHtml}
   </svg>`;
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
@@ -453,6 +650,130 @@ function populateFlyerCategoryDropdown() {
   }
 }
 
+function syncFlyerHeaderSliderUi() {
+  const spec = getActiveCanvasSpec();
+  const isLeft = (flyerConfig.headerPos || spec.defaultHeaderPos) === "left";
+  const titleEl = document.getElementById("flyerHeaderSizeTitle");
+  const rangeEl = document.getElementById("flyerHeaderHeightInput");
+  const valLabel = document.getElementById("flyerHeaderHeightLabel");
+  const val = isLeft
+    ? (Number(flyerConfig.headerWidth) || 236)
+    : (Number(flyerConfig.headerHeight) || 146);
+
+  if (titleEl) {
+    titleEl.textContent = isLeft ? "Lebar Area Header Kiri" : "Tinggi Area Header";
+  }
+  if (rangeEl) {
+    rangeEl.min = isLeft ? "160" : "60";
+    rangeEl.max = isLeft ? "360" : "260";
+    rangeEl.value = String(val);
+  }
+  if (valLabel) {
+    valLabel.textContent = `${val}px`;
+  }
+}
+
+function updateFlyerCanvasAndHeaderButtonsActive() {
+  const activeCanvas = flyerConfig.canvasMode || "a4_portrait";
+  const spec = getActiveCanvasSpec();
+  const activePos = flyerConfig.headerPos || spec.defaultHeaderPos;
+
+  document.querySelectorAll("[data-flyer-canvas-mode]").forEach((btn) => {
+    const key = btn.getAttribute("data-flyer-canvas-mode");
+    const active = key === activeCanvas;
+    btn.className = active
+      ? "p-2 rounded-xl border-2 border-[#0077d6] bg-sky-50 text-[#0077d6] font-extrabold text-[10.5px] text-left transition shadow-sm"
+      : "p-2 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10.5px] text-left transition";
+  });
+
+  document.querySelectorAll("[data-flyer-header-pos]").forEach((btn) => {
+    const key = btn.getAttribute("data-flyer-header-pos");
+    const active = key === activePos;
+    btn.className = active
+      ? "py-1.5 px-2.5 rounded-xl border-2 border-[#0077d6] bg-sky-50 text-[#0077d6] font-extrabold text-[10.5px] transition flex items-center justify-center gap-1.5"
+      : "py-1.5 px-2.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10.5px] transition flex items-center justify-center gap-1.5";
+  });
+
+  const portraitWrap = document.getElementById("flyerPortraitLayoutsWrap");
+  const landscapeWrap = document.getElementById("flyerLandscapeLayoutsWrap");
+  if (portraitWrap) portraitWrap.classList.toggle("hidden", !!spec.isLandscape);
+  if (landscapeWrap) landscapeWrap.classList.toggle("hidden", !spec.isLandscape);
+
+  const printTxt = document.getElementById("flyerPrintBtnText");
+  if (printTxt) printTxt.textContent = spec.pdfBtnLabel;
+
+  const bgHintEl = document.getElementById("flyerBgHelpText");
+  if (bgHintEl) bgHintEl.textContent = spec.bgHint;
+
+  const guideTxt = document.getElementById("smFlyerHeaderGuideText");
+  if (guideTxt) {
+    guideTxt.textContent = activePos === "left"
+      ? "Area Header Kiri (Sidebar Custom Background)"
+      : "Area Header Atas (Tampil dari Gambar Background)";
+  }
+}
+
+function setFlyerCanvasMode(modeKey) {
+  const spec = FLYER_CANVAS_SPECS[modeKey];
+  if (!spec) return;
+
+  flyerConfig.canvasMode = modeKey;
+  flyerConfig.headerPos = spec.defaultHeaderPos;
+  if (spec.defaultHeaderPos === "left") {
+    flyerConfig.headerWidth = spec.defaultHeaderSize;
+  } else {
+    flyerConfig.headerHeight = spec.defaultHeaderSize;
+  }
+  flyerConfig.layoutMode = spec.defaultLayout;
+  flyerConfig.zoomPercent = spec.defaultZoom;
+  flyerConfig.showInfoStrip = spec.defaultInfoStrip;
+
+  const layoutSpec = getActiveLayoutSpec();
+  if (flyerSelectedSlotIndex !== null && flyerSelectedSlotIndex >= layoutSpec.slotCount) {
+    deselectFlyerSlot();
+  }
+  fillMissingFlyerSlots(layoutSpec.slotCount);
+  syncFlyerControlInputs();
+  saveFlyerConfigState();
+  applyFlyerVisualSettings();
+  renderFlyerBoard();
+}
+
+function setFlyerHeaderPosition(pos) {
+  if (pos !== "top" && pos !== "left") return;
+  const spec = getActiveCanvasSpec();
+  flyerConfig.headerPos = pos;
+  if (pos === "left" && (!flyerConfig.headerWidth || flyerConfig.headerWidth < 160)) {
+    flyerConfig.headerWidth = spec.isLandscape ? spec.defaultHeaderSize : 220;
+  } else if (pos === "top" && (!flyerConfig.headerHeight || flyerConfig.headerHeight < 60)) {
+    flyerConfig.headerHeight = spec.isLandscape ? 88 : 146;
+  }
+  const hiddenEl = document.getElementById("flyerHeaderPosSelect");
+  if (hiddenEl) hiddenEl.value = pos;
+  syncFlyerHeaderSliderUi();
+  updateFlyerCanvasAndHeaderButtonsActive();
+  saveFlyerConfigState();
+  applyFlyerVisualSettings();
+}
+
+function syncFlyerDynamicPrintStyle(spec) {
+  const styleId = "smFlyerDynamicPageStyle";
+  let styleEl = document.getElementById(styleId);
+  if (!styleEl) {
+    styleEl = document.createElement("style");
+    styleEl.id = styleId;
+    document.head.appendChild(styleEl);
+  }
+  styleEl.textContent = `
+    @page { size: ${spec.printSize}; margin: 0; }
+    @media print {
+      html, body { width: ${spec.printW} !important; height: ${spec.printH} !important; }
+      .sm-flyer-zoom-wrap { width: ${spec.printW} !important; height: ${spec.printH} !important; margin: 0 !important; }
+      .sm-flyer-a4 { width: ${spec.printW} !important; height: ${spec.printH} !important; }
+    }
+  `;
+}
+
 function syncFlyerControlInputs() {
   const setVal = (id, val) => {
     const el = document.getElementById(id);
@@ -463,14 +784,14 @@ function syncFlyerControlInputs() {
     if (el) el.checked = !!checked;
   };
 
+  setVal("flyerCanvasModeSelect", flyerConfig.canvasMode || "a4_portrait");
+  setVal("flyerHeaderPosSelect", flyerConfig.headerPos || getActiveCanvasSpec().defaultHeaderPos);
   setVal("flyerLayoutModeSelect", flyerConfig.layoutMode);
   setVal("flyerColorThemeSelect", flyerConfig.colorTheme);
   setVal("flyerLabelStyleSelect", flyerConfig.labelStyle || "classic_box");
   setVal("flyerBadgeStyleSelect", flyerConfig.badgeStyle || "starburst");
   setVal("flyerFontStyleSelect", flyerConfig.fontStyle || "jakarta_clean");
-  setVal("flyerHeaderHeightInput", flyerConfig.headerHeight);
-  const hhLabel = document.getElementById("flyerHeaderHeightLabel");
-  if (hhLabel) hhLabel.textContent = `${flyerConfig.headerHeight}px`;
+  syncFlyerHeaderSliderUi();
 
   setChecked("flyerToggleGuide", flyerConfig.showGuide);
   setChecked("flyerToggleInfoStrip", flyerConfig.showInfoStrip);
@@ -485,6 +806,7 @@ function syncFlyerControlInputs() {
   setVal("flyerStripHourSub", flyerConfig.stripHourSub);
   setVal("flyerFooterTextInput", flyerConfig.footerText);
 
+  updateFlyerCanvasAndHeaderButtonsActive();
   updateFlyerLayoutButtonsActive();
   updateFlyerLabelButtonsActive();
   updateFlyerBadgeButtonsActive();
@@ -683,8 +1005,16 @@ function applyFlyerVisualSettings() {
   const infoStrip = document.getElementById("smFlyerInfoStrip");
   const footerEl = document.getElementById("smFlyerFooter");
   const zoomWrap = document.getElementById("smFlyerZoomWrap");
+  const spec = getActiveCanvasSpec();
+  const isHeaderLeft = (flyerConfig.headerPos || spec.defaultHeaderPos) === "left";
 
   if (a4El) {
+    a4El.classList.remove("canvas-a4_landscape", "canvas-tv_169", "canvas-banner_31");
+    if (spec.cssClass) {
+      a4El.classList.add(spec.cssClass);
+    }
+    a4El.classList.toggle("is-header-left", isHeaderLeft);
+
     const bgUrl = flyerCustomBgDataUrl || getDefaultFlyerBackgroundDataUrl();
     a4El.style.backgroundImage = `url("${bgUrl}")`;
     a4El.classList.toggle("show-header-guide", !!flyerConfig.showGuide);
@@ -716,7 +1046,15 @@ function applyFlyerVisualSettings() {
   }
 
   if (headerSlot) {
-    headerSlot.style.height = `${flyerConfig.headerHeight}px`;
+    if (isHeaderLeft) {
+      const hw = Number(flyerConfig.headerWidth) || spec.defaultHeaderSize;
+      headerSlot.style.width = `${hw}px`;
+      headerSlot.style.height = "";
+    } else {
+      const hh = Number(flyerConfig.headerHeight) || spec.defaultHeaderSize;
+      headerSlot.style.height = `${hh}px`;
+      headerSlot.style.width = "";
+    }
   }
 
   if (infoStrip) {
@@ -739,10 +1077,15 @@ function applyFlyerVisualSettings() {
   }
 
   if (zoomWrap) {
-    const scale = (Number(flyerConfig.zoomPercent) || 85) / 100;
+    const scale = (Number(flyerConfig.zoomPercent) || spec.defaultZoom) / 100;
     zoomWrap.style.transform = `scale(${scale})`;
-    zoomWrap.style.marginBottom = `${Math.round(1123 * (scale - 1))}px`;
+    zoomWrap.style.marginBottom = `${Math.round(spec.height * (scale - 1))}px`;
+    const horizComp = scale < 1 ? Math.round((spec.width * (scale - 1)) / 2) : 0;
+    zoomWrap.style.marginLeft = `${horizComp}px`;
+    zoomWrap.style.marginRight = `${horizComp}px`;
   }
+
+  syncFlyerDynamicPrintStyle(spec);
 }
 
 function handleFlyerControlChange() {
@@ -760,6 +1103,8 @@ function handleFlyerControlChange() {
   const prevLayout = flyerConfig.layoutMode;
   const prevBadge = flyerConfig.badgeStyle;
 
+  flyerConfig.canvasMode = getVal("flyerCanvasModeSelect", flyerConfig.canvasMode || "a4_portrait");
+  flyerConfig.headerPos = getVal("flyerHeaderPosSelect", flyerConfig.headerPos || getActiveCanvasSpec().defaultHeaderPos);
   flyerConfig.layoutMode = getVal("flyerLayoutModeSelect", flyerConfig.layoutMode);
   flyerConfig.colorTheme = getVal("flyerColorThemeSelect", flyerConfig.colorTheme);
   flyerConfig.labelStyle = getVal("flyerLabelStyleSelect", flyerConfig.labelStyle || "classic_box");
@@ -768,15 +1113,19 @@ function handleFlyerControlChange() {
   flyerConfig.fontScale = clampFlyerScale(getVal("flyerFontScaleInput", flyerConfig.fontScale), 70, 150, 100);
   flyerConfig.priceScale = clampFlyerScale(getVal("flyerPriceScaleInput", flyerConfig.priceScale), 70, 145, 100);
   flyerConfig.badgeScale = clampFlyerScale(getVal("flyerBadgeScaleInput", flyerConfig.badgeScale), 65, 150, 100);
-  flyerConfig.headerHeight = Number(getVal("flyerHeaderHeightInput", 146)) || 146;
 
-  const hhLabel = document.getElementById("flyerHeaderHeightLabel");
-  if (hhLabel) hhLabel.textContent = `${flyerConfig.headerHeight}px`;
+  const sliderSizeVal = Number(getVal("flyerHeaderHeightInput", 146));
+  if (flyerConfig.headerPos === "left") {
+    flyerConfig.headerWidth = sliderSizeVal || 236;
+  } else {
+    flyerConfig.headerHeight = sliderSizeVal || 146;
+  }
+  syncFlyerHeaderSliderUi();
 
   flyerConfig.showGuide = getChecked("flyerToggleGuide", false);
   flyerConfig.showInfoStrip = getChecked("flyerToggleInfoStrip", true);
   flyerConfig.cleanPhotoCaption = getChecked("flyerToggleCleanPhoto", true);
-  flyerConfig.zoomPercent = Number(getVal("flyerZoomSelect", 85)) || 85;
+  flyerConfig.zoomPercent = Number(getVal("flyerZoomSelect", getActiveCanvasSpec().defaultZoom)) || 85;
 
   flyerConfig.stripWebTitle = getVal("flyerStripWebTitle", DEFAULT_FLYER_CONFIG.stripWebTitle);
   flyerConfig.stripWebSub = getVal("flyerStripWebSub", DEFAULT_FLYER_CONFIG.stripWebSub);
@@ -786,6 +1135,7 @@ function handleFlyerControlChange() {
   flyerConfig.stripHourSub = getVal("flyerStripHourSub", DEFAULT_FLYER_CONFIG.stripHourSub);
   flyerConfig.footerText = getVal("flyerFooterTextInput", DEFAULT_FLYER_CONFIG.footerText);
 
+  updateFlyerCanvasAndHeaderButtonsActive();
   updateFlyerLayoutButtonsActive();
   updateFlyerLabelButtonsActive();
   updateFlyerBadgeButtonsActive();
@@ -809,11 +1159,10 @@ function handleFlyerBgUpload(event) {
     const img = new Image();
     img.onload = () => {
       try {
-        const maxW = 1488;
-        const maxH = 2105;
-        let w = img.naturalWidth || maxW;
-        let h = img.naturalHeight || maxH;
-        const scale = Math.min(1, maxW / w, maxH / h);
+        const maxDim = 2200;
+        let w = img.naturalWidth || maxDim;
+        let h = img.naturalHeight || maxDim;
+        const scale = Math.min(1, maxDim / Math.max(w, h));
         w = Math.round(w * scale);
         h = Math.round(h * scale);
 
@@ -1272,7 +1621,7 @@ async function renderFlyerBoard() {
   if (!board) return;
 
   const layoutSpec = getActiveLayoutSpec();
-  board.className = `sm-flyer-board${layoutSpec.isCompact5 ? " is-compact-5" : ""}${layoutSpec.isSpacious3 ? " is-spacious-3" : ""}`;
+  board.className = `sm-flyer-board${layoutSpec.isCompact5 ? " is-compact-5" : ""}${layoutSpec.isSpacious3 ? " is-spacious-3" : ""}${layoutSpec.isLand3Rows ? " is-land-3rows" : ""}`;
 
   board.innerHTML = layoutSpec.rows.map((row) => {
     const cellsHtml = row.slots
@@ -1763,6 +2112,7 @@ function bindFlyerDirectCanvasEvents() {
 }
 
 function printFlyerA4() {
+  syncFlyerDynamicPrintStyle(getActiveCanvasSpec());
   const a4El = document.getElementById("smFlyerA4");
   const hadGuide = a4El && a4El.classList.contains("show-header-guide");
   const prevSelected = flyerSelectedSlotIndex;
@@ -1776,6 +2126,88 @@ function printFlyerA4() {
   }
   if (prevSelected !== null) {
     setTimeout(() => selectFlyerSlot(prevSelected, false), 250);
+  }
+}
+
+async function downloadFlyerImage() {
+  if (typeof html2canvas === "undefined") {
+    if (typeof showAdminToast === "function") {
+      showAdminToast("Library export gambar sedang dimuat. Silakan coba beberapa detik lagi.", "error");
+    }
+    return;
+  }
+
+  const a4El = document.getElementById("smFlyerA4");
+  const zoomWrap = document.getElementById("smFlyerZoomWrap");
+  const btn = document.getElementById("btnDownloadFlyerPng");
+  if (!a4El || !zoomWrap) return;
+
+  const origBtnHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i><span>Membuat Gambar HD...</span>`;
+  }
+
+  const hadGuide = a4El.classList.contains("show-header-guide");
+  const prevSelected = flyerSelectedSlotIndex;
+  const prevTransform = zoomWrap.style.transform;
+  const prevMB = zoomWrap.style.marginBottom;
+  const prevML = zoomWrap.style.marginLeft;
+  const prevMR = zoomWrap.style.marginRight;
+  const prevShadow = a4El.style.boxShadow;
+
+  try {
+    if (prevSelected !== null) deselectFlyerSlot();
+    if (hadGuide) a4El.classList.remove("show-header-guide");
+
+    zoomWrap.style.transform = "none";
+    zoomWrap.style.marginBottom = "0px";
+    zoomWrap.style.marginLeft = "0px";
+    zoomWrap.style.marginRight = "0px";
+    a4El.style.boxShadow = "none";
+
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready;
+    }
+
+    const spec = getActiveCanvasSpec();
+    const canvas = await html2canvas(a4El, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: false,
+      backgroundColor: null,
+      width: spec.width,
+      height: spec.height,
+      scrollX: 0,
+      scrollY: 0
+    });
+
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const link = document.createElement("a");
+    link.download = `shinemart-flyer-${flyerConfig.canvasMode || "a4_portrait"}-${today}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+
+    if (typeof showAdminToast === "function") {
+      showAdminToast(`Berhasil mengunduh PNG HD (${spec.width * 2}×${spec.height * 2} px)!`, "success");
+    }
+  } catch (err) {
+    console.error("Gagal export PNG flyer:", err);
+    if (typeof showAdminToast === "function") {
+      showAdminToast("Gagal membuat gambar PNG. Gunakan tombol Cetak / Simpan PDF sebagai alternatif.", "error");
+    }
+  } finally {
+    zoomWrap.style.transform = prevTransform;
+    zoomWrap.style.marginBottom = prevMB;
+    zoomWrap.style.marginLeft = prevML;
+    zoomWrap.style.marginRight = prevMR;
+    a4El.style.boxShadow = prevShadow;
+    if (hadGuide) a4El.classList.add("show-header-guide");
+    if (prevSelected !== null) selectFlyerSlot(prevSelected, false);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origBtnHtml;
+    }
   }
 }
 
