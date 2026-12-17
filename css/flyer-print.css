@@ -356,6 +356,7 @@
   border-bottom: none;
 }
 
+.sm-flyer-row-single  { grid-template-columns: 1fr; flex: 1.25; }
 .sm-flyer-row-bento-1 { grid-template-columns: 2fr 1fr 1fr; flex: 1.05; }
 .sm-flyer-row-bento-2 { grid-template-columns: 1fr 1fr 2fr; flex: 1.05; }
 .sm-flyer-row-hero-2  { grid-template-columns: repeat(2, 1fr); flex: 1.22; }
@@ -1399,6 +1400,94 @@
 }
 .sm-flyer-a4.font-bold_geometric .sm-flyer-board.is-compact-5 .sm-flyer-p-main {
   font-size: 16px;
+}
+
+/* Smart Layout 1-Slot Poster & 2-6 Slot Spacious Optical Sizing (overrides font-pairing base sizes) */
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-cell {
+  padding: 18px 22px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-cell-media img,
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-card-wide .sm-flyer-cell-media img {
+  max-height: 440px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-cell-title,
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-card-wide .sm-flyer-cell-title {
+  font-size: calc(22px * var(--flyer-font-scale, 1));
+  margin-bottom: 10px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-p-main,
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-card-wide .sm-flyer-p-main {
+  font-size: 42px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-p-dec {
+  font-size: 20px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-pb-rp {
+  font-size: 16px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-starburst,
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-card-wide .sm-flyer-starburst {
+  width: 102px;
+  height: 102px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-sb-top {
+  font-size: 12px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-sb-big,
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-card-wide .sm-flyer-sb-big {
+  font-size: 26px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-sb-big-sm {
+  font-size: 15px;
+}
+
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-cell {
+  padding: 12px 14px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-cell-media img {
+  max-height: 220px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-card-wide .sm-flyer-cell-media img {
+  max-height: 250px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-cell-title {
+  font-size: calc(14.5px * var(--flyer-font-scale, 1));
+  margin-bottom: 6px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-card-wide .sm-flyer-cell-title {
+  font-size: calc(16px * var(--flyer-font-scale, 1));
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-p-main {
+  font-size: 29px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-card-wide .sm-flyer-p-main {
+  font-size: 32px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-p-dec {
+  font-size: 15px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-pb-rp {
+  font-size: 12px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-starburst {
+  width: 74px;
+  height: 74px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-card-wide .sm-flyer-starburst {
+  width: 82px;
+  height: 82px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-sb-top {
+  font-size: 9.5px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-sb-big {
+  font-size: 19px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-card-wide .sm-flyer-sb-big {
+  font-size: 21px;
+}
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-sb-big-sm {
+  font-size: 11.5px;
 }
 
 /* Miniature Font Swatch Previews for Left Admin Selector */
