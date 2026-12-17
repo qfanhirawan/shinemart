@@ -225,6 +225,95 @@ const FLYER_LAYOUTS = {
 };
 
 const SMART_FLYER_BLUEPRINTS = {
+  1: {
+    formula: "1 Poster Produk Utama (Full)",
+    wideSlots: [0],
+    isSpacious3: false,
+    boardClass: "is-poster-1",
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-single", slots: [0] }
+    ]
+  },
+  2: {
+    formula: "2 Produk Utama (Atas & Bawah)",
+    wideSlots: [0, 1],
+    isSpacious3: false,
+    boardClass: "is-spacious-2",
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-single", slots: [0] },
+      { cls: "sm-flyer-row sm-flyer-row-single", slots: [1] }
+    ]
+  },
+  3: {
+    formula: "1 Hero Besar + 2 Bawah (2 Baris)",
+    wideSlots: [0],
+    isSpacious3: false,
+    boardClass: "is-spacious-2",
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-single", slots: [0] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-2", slots: [1, 2] }
+    ]
+  },
+  4: {
+    formula: "Grid Besar 2 × 2 Baris",
+    wideSlots: [0, 1, 2, 3],
+    isSpacious3: false,
+    boardClass: "is-spacious-2",
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-hero-2", slots: [0, 1] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-2", slots: [2, 3] }
+    ]
+  },
+  5: {
+    formula: "2 Hero Atas + 3 Bawah (2 Baris)",
+    wideSlots: [0, 1],
+    isSpacious3: false,
+    boardClass: "is-spacious-2",
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-hero-2", slots: [0, 1] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [2, 3, 4] }
+    ]
+  },
+  6: {
+    formula: "Grid Lega 3 × 2 Baris",
+    wideSlots: [],
+    isSpacious3: false,
+    boardClass: "is-spacious-2",
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [0, 1, 2] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [3, 4, 5] }
+    ]
+  },
+  7: {
+    formula: "1 Hero Besar + 3 + 3 (3 Baris)",
+    wideSlots: [0],
+    isSpacious3: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-single", slots: [0] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [1, 2, 3] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [4, 5, 6] }
+    ]
+  },
+  8: {
+    formula: "2 Hero Besar + 3 + 3 (3 Baris)",
+    wideSlots: [0, 1],
+    isSpacious3: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-hero-2", slots: [0, 1] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [2, 3, 4] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [5, 6, 7] }
+    ]
+  },
+  9: {
+    formula: "Grid Simetris 3 × 3 Baris",
+    wideSlots: [],
+    isSpacious3: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [0, 1, 2] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [3, 4, 5] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [6, 7, 8] }
+    ]
+  },
   10: {
     formula: "2 Hero Besar + 4 + 4 (3 Baris)",
     wideSlots: [0, 1],
@@ -421,7 +510,8 @@ function getActiveLayoutSpec() {
   const mode = String(flyerConfig.layoutMode || "bento_16");
   const canvasSpec = getActiveCanvasSpec();
   if (!canvasSpec.isLandscape && mode.startsWith("smart_")) {
-    const count = Math.min(20, Math.max(10, parseInt(mode.replace("smart_", ""), 10) || 16));
+    const parsedCount = parseInt(mode.replace("smart_", ""), 10);
+    const count = Math.min(20, Math.max(1, Number.isFinite(parsedCount) ? parsedCount : 16));
     const bp = SMART_FLYER_BLUEPRINTS[count] || SMART_FLYER_BLUEPRINTS[16];
     return {
       label: `Smart Layout (${count} Produk)`,
@@ -431,6 +521,7 @@ function getActiveLayoutSpec() {
       isCompact5: !!bp.isCompact5,
       isSpacious3: !!bp.isSpacious3,
       isLand3Rows: false,
+      boardClass: bp.boardClass || "",
       rows: bp.rows
     };
   }
@@ -943,10 +1034,9 @@ function updateFlyerLayoutButtonsActive() {
   document.querySelectorAll("[data-flyer-smart-slot]").forEach((btn) => {
     const n = Number(btn.getAttribute("data-flyer-smart-slot"));
     const isActive = n === spec.slotCount && (activeMode.startsWith("smart_") || activeMode === "bento_16" || activeMode === "spotlight_14" || activeMode === "grid_4x4" || activeMode === "compact_4x5");
-    const spanCls = n === 20 ? "col-span-2 " : "";
     btn.className = isActive
-      ? `${spanCls}py-1 rounded-lg border-2 border-[#0077d6] bg-[#0077d6] text-white text-[10px] font-black transition shadow-sm`
-      : `${spanCls}py-1 rounded-lg border border-slate-200 bg-white hover:border-[#38b6ff] text-[10px] font-bold text-slate-600 transition`;
+      ? "py-1 rounded-lg border-2 border-[#0077d6] bg-[#0077d6] text-white text-[10px] font-black transition shadow-sm"
+      : "py-1 rounded-lg border border-slate-200 bg-white hover:border-[#38b6ff] text-[10px] font-bold text-slate-600 transition";
   });
 }
 
@@ -990,7 +1080,8 @@ function setFlyerLayoutMode(mode) {
 }
 
 function setSmartFlyerSlotCount(count) {
-  const n = Math.min(20, Math.max(10, Math.round(Number(count) || 16)));
+  const parsed = Number(count);
+  const n = Math.min(20, Math.max(1, Number.isFinite(parsed) ? Math.round(parsed) : 16));
   applyFlyerLayoutChange(`smart_${n}`);
 }
 
@@ -1621,7 +1712,7 @@ async function renderFlyerBoard() {
   if (!board) return;
 
   const layoutSpec = getActiveLayoutSpec();
-  board.className = `sm-flyer-board${layoutSpec.isCompact5 ? " is-compact-5" : ""}${layoutSpec.isSpacious3 ? " is-spacious-3" : ""}${layoutSpec.isLand3Rows ? " is-land-3rows" : ""}`;
+  board.className = `sm-flyer-board${layoutSpec.isCompact5 ? " is-compact-5" : ""}${layoutSpec.isSpacious3 ? " is-spacious-3" : ""}${layoutSpec.isLand3Rows ? " is-land-3rows" : ""}${layoutSpec.boardClass ? " " + layoutSpec.boardClass : ""}`;
 
   board.innerHTML = layoutSpec.rows.map((row) => {
     const cellsHtml = row.slots
