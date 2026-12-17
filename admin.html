@@ -59,7 +59,7 @@
 
   <!-- Custom Styles System -->
   <link rel="stylesheet" href="css/styles.css">
-  <link rel="stylesheet" href="css/flyer-print.css?v=2.0">
+  <link rel="stylesheet" href="css/flyer-print.css?v=2.1">
 </head>
 
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-[#38b6ff] selection:text-white">
@@ -1408,24 +1408,33 @@
               </button>
             </div>
 
-            <!-- Smart Layout Generator (10 - 20 Slot per Halaman) -->
+            <!-- Smart Layout Generator (1 - 20 Slot per Halaman) -->
             <div class="p-3 rounded-2xl bg-gradient-to-br from-sky-50/90 to-pink-50/60 border border-sky-200/80 space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-extrabold text-slate-800 text-[11px] flex items-center gap-1.5">
                   <i class="fas fa-magic text-[#0077d6]"></i>
-                  <span>Smart Layout (10–20 Slot / Hal)</span>
+                  <span>Smart Layout (1–20 Slot / Hal)</span>
                 </span>
                 <span id="flyerSmartSlotCountBadge" class="px-2 py-0.5 rounded-full bg-[#0077d6] text-white font-black text-[10px]">16 Slot</span>
               </div>
 
               <div class="flex items-center gap-1.5">
                 <button type="button" onclick="stepSmartFlyerSlotCount(-1)" class="w-7 h-7 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 font-black text-slate-700 text-xs shrink-0" title="Kurangi 1 Slot">−</button>
-                <input type="range" id="flyerSmartSlotRange" min="10" max="20" step="1" value="16"
+                <input type="range" id="flyerSmartSlotRange" min="1" max="20" step="1" value="16"
                   oninput="setSmartFlyerSlotCount(this.value)" class="flex-1 accent-[#0077d6] cursor-pointer">
                 <button type="button" onclick="stepSmartFlyerSlotCount(1)" class="w-7 h-7 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 font-black text-slate-700 text-xs shrink-0" title="Tambah 1 Slot">+</button>
               </div>
 
-              <div class="grid grid-cols-6 gap-1">
+              <div class="grid grid-cols-5 gap-1">
+                <button type="button" data-flyer-smart-slot="1" onclick="setSmartFlyerSlotCount(1)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">1</button>
+                <button type="button" data-flyer-smart-slot="2" onclick="setSmartFlyerSlotCount(2)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">2</button>
+                <button type="button" data-flyer-smart-slot="3" onclick="setSmartFlyerSlotCount(3)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">3</button>
+                <button type="button" data-flyer-smart-slot="4" onclick="setSmartFlyerSlotCount(4)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">4</button>
+                <button type="button" data-flyer-smart-slot="5" onclick="setSmartFlyerSlotCount(5)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">5</button>
+                <button type="button" data-flyer-smart-slot="6" onclick="setSmartFlyerSlotCount(6)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">6</button>
+                <button type="button" data-flyer-smart-slot="7" onclick="setSmartFlyerSlotCount(7)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">7</button>
+                <button type="button" data-flyer-smart-slot="8" onclick="setSmartFlyerSlotCount(8)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">8</button>
+                <button type="button" data-flyer-smart-slot="9" onclick="setSmartFlyerSlotCount(9)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">9</button>
                 <button type="button" data-flyer-smart-slot="10" onclick="setSmartFlyerSlotCount(10)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">10</button>
                 <button type="button" data-flyer-smart-slot="11" onclick="setSmartFlyerSlotCount(11)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">11</button>
                 <button type="button" data-flyer-smart-slot="12" onclick="setSmartFlyerSlotCount(12)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">12</button>
@@ -1436,7 +1445,7 @@
                 <button type="button" data-flyer-smart-slot="17" onclick="setSmartFlyerSlotCount(17)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">17</button>
                 <button type="button" data-flyer-smart-slot="18" onclick="setSmartFlyerSlotCount(18)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">18</button>
                 <button type="button" data-flyer-smart-slot="19" onclick="setSmartFlyerSlotCount(19)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">19</button>
-                <button type="button" data-flyer-smart-slot="20" onclick="setSmartFlyerSlotCount(20)" class="col-span-2 py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">20 Slot</button>
+                <button type="button" data-flyer-smart-slot="20" onclick="setSmartFlyerSlotCount(20)" class="py-1 rounded-lg border border-slate-200 bg-white text-[10px] font-bold text-slate-600 transition">20</button>
               </div>
               <div id="flyerSmartLayoutFormula" class="text-[10px] font-bold text-slate-500">Komposisi: Bento 2 Hero + 5 + 5</div>
             </div>
@@ -3720,7 +3729,7 @@
   <!-- Script Khusus Admin -->
   <script src="js/admin.js?v=5.6-storage-fix"></script>
   <script src="js/admin-orders.js"></script>
-  <script src="js/admin-flyer.js?v=2.0"></script>
+  <script src="js/admin-flyer.js?v=2.1"></script>
 
   <!-- Sidebar & Tab Switcher Controller -->
   <script>
