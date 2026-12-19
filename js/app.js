@@ -2013,7 +2013,8 @@ function updateCategoryCounts() {
     { key: "rokok-tembakau", name: "rokok & tembakau" },
     { key: "sembako", name: "sembako" },
     { key: "susu-produk-bayi", name: "susu & produk bayi" },
-    { key: "tisu-produk-kertas", name: "tisu & produk kertas" }
+    { key: "tisu-produk-kertas", name: "tisu & produk kertas" },
+    { key: "umum", name: "umum" }
   ];
 
   const totalEl = document.getElementById("count-all");
