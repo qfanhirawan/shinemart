@@ -9,15 +9,25 @@
  * ==============================================================================
  */
 
-// Konfigurasi Database Supabase
+// Konfigurasi Database Supabase Katalog (Foto, Banner, Section, Orders)
 const DEFAULT_SUPABASE_URL = "https://amuqgtdyecgdxclqwanj.supabase.co"; 
 const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_G-am3ojwBmpNqbZDi5qciA_6fn37rX9"; 
+
+// Konfigurasi Read-Only Live Feed POS (Harga, Stok, & Promo Cabang Utama CAB-01)
+const POS_SUPABASE_URL = "https://sspafsuypniwbzzbvlfq.supabase.co";
+const POS_SUPABASE_ANON_KEY = "sb_publishable_hL83Qf1Ogcp34whnRWpzgw_kyuqxxbx";
+const POS_BRANCH_CODE = "CAB-01";
+const POS_FEED_CACHE_KEY = "shinemart_pos_catalog_feed_v1";
+const POS_FEED_CACHE_TTL_MS = 2 * 60 * 1000; // 2 menit
 
 const LOCAL_STORAGE_KEY = "shinemart_products_data";
 const CART_STORAGE_KEY = "shinemart_shopping_cart";
 const STORE_WA_NUMBER = "6285198963411"; // Nomor WhatsApp Kasir (+62 851-9896-3411)
 
-// Helper Supabase Client
+let posSupabaseClientInstance = null;
+let posLiveIndex = null;
+
+// Helper Supabase Client Katalog
 function getSupabaseClient() {
   const url = localStorage.getItem("shinemart_supabase_url") || DEFAULT_SUPABASE_URL;
   const key = localStorage.getItem("shinemart_supabase_anon_key") || DEFAULT_SUPABASE_ANON_KEY;
@@ -30,6 +40,128 @@ function getSupabaseClient() {
     }
   }
   return null;
+}
+
+// Helper Supabase Client POS (Read-Only, tanpa persistSession agar tidak bentrok dengan Auth Katalog)
+function getPosSupabaseClient() {
+  if (posSupabaseClientInstance) return posSupabaseClientInstance;
+  if (typeof supabase !== "undefined" && POS_SUPABASE_URL && POS_SUPABASE_ANON_KEY) {
+    try {
+      posSupabaseClientInstance = supabase.createClient(POS_SUPABASE_URL, POS_SUPABASE_ANON_KEY, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false
+        }
+      });
+      return posSupabaseClientInstance;
+    } catch (e) {
+      console.warn("Inisialisasi POS Supabase client gagal:", e);
+      return null;
+    }
+  }
+  return null;
+}
+
+function normalizePosKey(val) {
+  return String(val || "").trim().toLowerCase().replace(/\s+/g, "");
+}
+
+function buildPosProductIndex(posRows) {
+  const byBarcode = new Map();
+  const bySku = new Map();
+  if (!Array.isArray(posRows)) {
+    return { byBarcode, bySku, count: 0 };
+  }
+
+  for (const prod of posRows) {
+    if (!prod || typeof prod !== "object") continue;
+    const units = Array.isArray(prod.units) ? prod.units : [];
+    const baseUnit =
+      units.find((u) => Math.abs(Number(u.conversion_qty || 1) - 1) < 0.0001) ||
+      units[0] || {
+        unit_name: prod.base_unit_name || "Pcs",
+        barcode: prod.base_barcode || "",
+        conversion_qty: 1,
+        selling_price: prod.base_selling_price || 0,
+        price_tiers: []
+      };
+
+    const skuKey = normalizePosKey(prod.sku);
+    if (skuKey && !bySku.has(skuKey)) {
+      bySku.set(skuKey, { product: prod, unit: baseUnit });
+    }
+
+    const baseBcKey = normalizePosKey(prod.base_barcode);
+    if (baseBcKey && !byBarcode.has(baseBcKey)) {
+      byBarcode.set(baseBcKey, { product: prod, unit: baseUnit });
+    }
+
+    for (const u of units) {
+      const uBcKey = normalizePosKey(u.barcode);
+      if (uBcKey && !byBarcode.has(uBcKey)) {
+        byBarcode.set(uBcKey, { product: prod, unit: u });
+      }
+    }
+  }
+
+  return { byBarcode, bySku, count: posRows.length };
+}
+
+function readCachedPosFeed(allowExpired = false) {
+  try {
+    const raw = localStorage.getItem(POS_FEED_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.rows) || parsed.branch !== POS_BRANCH_CODE) {
+      return null;
+    }
+    const age = Date.now() - Number(parsed.fetchedAt || 0);
+    if (!allowExpired && age > POS_FEED_CACHE_TTL_MS) {
+      return null;
+    }
+    return parsed.rows;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchPosLiveCatalogFeed(forceRefresh = false) {
+  if (!forceRefresh) {
+    const fresh = readCachedPosFeed(false);
+    if (fresh && fresh.length > 0) {
+      return fresh;
+    }
+  }
+
+  const posClient = getPosSupabaseClient();
+  if (!posClient) {
+    return readCachedPosFeed(true) || [];
+  }
+
+  try {
+    const { data, error } = await posClient.rpc("wp_rpc_public_catalog_list", {
+      p_branch_code: POS_BRANCH_CODE
+    });
+    if (error) throw error;
+    const rows = Array.isArray(data) ? data : [];
+    try {
+      localStorage.setItem(
+        POS_FEED_CACHE_KEY,
+        JSON.stringify({
+          branch: POS_BRANCH_CODE,
+          fetchedAt: Date.now(),
+          rows
+        })
+      );
+    } catch {
+      // Abaikan jika kuota localStorage penuh
+    }
+    return rows;
+  } catch (err) {
+    console.warn("[POS Feed] Gagal memuat feed live POS CAB-01, memakai cache/data katalog:", err);
+    return readCachedPosFeed(true) || [];
+  }
 }
 
 /**
@@ -159,8 +291,342 @@ function getPromoDetails(originalPrice, promo) {
     finalPrice: finalPrice,
     originalPrice: basePrice,
     discountAmount: discountAmount,
-    label: label
+    label: label,
+    shortBadge: label,
+    appliesAtQty1: true,
+    minQty: 1,
+    promoUnitPrice: finalPrice,
+    tiers: [],
+    source: "catalog"
   };
+}
+
+function isPosTierActiveNow(tier, now = new Date()) {
+  if (!tier || typeof tier !== "object") return false;
+  if (tier.start_date) {
+    const s = new Date(tier.start_date);
+    if (!Number.isNaN(s.getTime()) && now < s) return false;
+  }
+  if (tier.end_date) {
+    const e = new Date(tier.end_date);
+    if (!Number.isNaN(e.getTime()) && now > e) return false;
+  }
+  return true;
+}
+
+function formatPosQty(val) {
+  const num = Number(val || 0);
+  if (!Number.isFinite(num)) return "0";
+  return num.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+}
+
+function formatPosPromoEndDate(isoStr) {
+  if (!isoStr) return "";
+  const dt = new Date(isoStr);
+  if (Number.isNaN(dt.getTime())) return "";
+  return dt.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric"
+  });
+}
+
+function describePosPromoTier(tier, unitName = "Pcs") {
+  const pType = String(tier.promo_type || "PRICE_TIER").trim().toUpperCase();
+  const minQty = Number(tier.min_qty || 1);
+  const unitLabel = unitName || "Pcs";
+  const minSuffix = minQty > 1 ? ` (Min ${formatPosQty(minQty)} ${unitLabel})` : "";
+
+  if (pType === "PERCENT_DISCOUNT") {
+    const pct = Math.min(100, Math.max(0, Number(tier.discount_value || 0)));
+    return `Diskon ${pct}%${minSuffix}`;
+  }
+  if (pType === "FIXED_DISCOUNT") {
+    const off = Math.max(0, Number(tier.discount_value || 0));
+    return `Potongan ${formatRupiah(off)}/${unitLabel}${minSuffix}`;
+  }
+  if (pType === "BUY_X_GET_Y") {
+    const buyQty = minQty > 0 ? minQty : 1;
+    const bonusQty = Math.max(0, Number(tier.bonus_qty || 0));
+    if (buyQty === 1 && bonusQty === 1) return "Buy 1 Get 1";
+    return `Buy ${formatPosQty(buyQty)} Get ${formatPosQty(bonusQty)} ${unitLabel} Gratis`;
+  }
+  const tierPrice = Math.max(0, Number(tier.unit_price || 0));
+  if (minQty <= 1) {
+    return `Harga Promo ${formatRupiah(tierPrice)}`;
+  }
+  return `Grosir ${formatRupiah(tierPrice)}/${unitLabel} (Min ${formatPosQty(minQty)})`;
+}
+
+function buildPosPromoDetails(basePrice, unitName, rawTiers) {
+  const cleanBase = Number(basePrice) || 0;
+  const cleanUnit = unitName || "Pcs";
+  const now = new Date();
+  const activeTiers = (Array.isArray(rawTiers) ? rawTiers : [])
+    .filter((t) => isPosTierActiveNow(t, now))
+    .sort((a, b) => Number(a.min_qty || 0) - Number(b.min_qty || 0));
+
+  if (activeTiers.length === 0) {
+    return {
+      hasPromo: false,
+      promoType: "none",
+      promoValue: 0,
+      finalPrice: cleanBase,
+      originalPrice: cleanBase,
+      discountAmount: 0,
+      label: "",
+      shortBadge: "",
+      appliesAtQty1: false,
+      minQty: 1,
+      promoUnitPrice: cleanBase,
+      unitName: cleanUnit,
+      tiers: [],
+      source: "pos"
+    };
+  }
+
+  // Utamakan promo yang berlaku di qty 1 (harga terendah); jika tidak ada, ambil min_qty terendah
+  const qty1Tiers = activeTiers.filter((t) => Number(t.min_qty || 0) <= 1);
+  let primary = activeTiers[0];
+  if (qty1Tiers.length > 0) {
+    primary = qty1Tiers[0];
+    let bestEffective = cleanBase;
+    for (const t of qty1Tiers) {
+      const pType = String(t.promo_type || "PRICE_TIER").trim().toUpperCase();
+      let eff = cleanBase;
+      if (pType === "PERCENT_DISCOUNT") {
+        eff = Math.max(0, cleanBase - Math.round((cleanBase * Math.min(100, Math.max(0, Number(t.discount_value || 0)))) / 100));
+      } else if (pType === "FIXED_DISCOUNT") {
+        eff = Math.max(0, cleanBase - Math.min(cleanBase, Math.max(0, Number(t.discount_value || 0))));
+      } else if (pType === "PRICE_TIER") {
+        eff = Math.max(0, Number(t.unit_price || cleanBase));
+      }
+      if (eff < bestEffective || pType === "BUY_X_GET_Y") {
+        if (eff < bestEffective) bestEffective = eff;
+        primary = t;
+      }
+    }
+  }
+
+  const pType = String(primary.promo_type || "PRICE_TIER").trim().toUpperCase();
+  const minQty = Math.max(0, Number(primary.min_qty || 1));
+
+  if (pType === "PERCENT_DISCOUNT") {
+    const pct = Math.min(100, Math.max(0, Number(primary.discount_value || 0)));
+    const discountAmount = Math.round((cleanBase * pct) / 100);
+    const promoUnitPrice = Math.max(0, cleanBase - discountAmount);
+    const appliesAtQty1 = minQty <= 1 && discountAmount > 0;
+    const label = appliesAtQty1
+      ? `Diskon ${pct}%`
+      : `Diskon ${pct}% (Min ${formatPosQty(minQty)} ${cleanUnit})`;
+    return {
+      hasPromo: pct > 0,
+      promoType: "percent",
+      promoValue: pct,
+      finalPrice: appliesAtQty1 ? promoUnitPrice : cleanBase,
+      originalPrice: cleanBase,
+      discountAmount,
+      label,
+      shortBadge: appliesAtQty1 ? `Diskon ${pct}%` : `Diskon ${pct}% Min ${formatPosQty(minQty)}`,
+      appliesAtQty1,
+      minQty: minQty || 1,
+      promoUnitPrice,
+      unitName: cleanUnit,
+      endDate: primary.end_date || "",
+      tiers: activeTiers,
+      source: "pos"
+    };
+  }
+
+  if (pType === "FIXED_DISCOUNT") {
+    const off = Math.max(0, Number(primary.discount_value || 0));
+    const discountAmount = Math.min(cleanBase, off);
+    const promoUnitPrice = Math.max(0, cleanBase - discountAmount);
+    const appliesAtQty1 = minQty <= 1 && discountAmount > 0;
+    const label = appliesAtQty1
+      ? `Hemat ${formatRupiah(discountAmount)}`
+      : `Potongan ${formatRupiah(discountAmount)} (Min ${formatPosQty(minQty)} ${cleanUnit})`;
+    return {
+      hasPromo: discountAmount > 0,
+      promoType: "nominal",
+      promoValue: discountAmount,
+      finalPrice: appliesAtQty1 ? promoUnitPrice : cleanBase,
+      originalPrice: cleanBase,
+      discountAmount,
+      label,
+      shortBadge: appliesAtQty1
+        ? `Hemat ${formatRupiah(discountAmount)}`
+        : `Potongan ${formatRupiah(discountAmount)} Min ${formatPosQty(minQty)}`,
+      appliesAtQty1,
+      minQty: minQty || 1,
+      promoUnitPrice,
+      unitName: cleanUnit,
+      endDate: primary.end_date || "",
+      tiers: activeTiers,
+      source: "pos"
+    };
+  }
+
+  if (pType === "BUY_X_GET_Y") {
+    const buyQty = minQty > 0 ? minQty : 1;
+    const bonusQty = Math.max(0, Number(primary.bonus_qty || 0));
+    const isB1g1 = buyQty === 1 && bonusQty === 1;
+    const label = isB1g1
+      ? "Buy 1 Get 1"
+      : `Buy ${formatPosQty(buyQty)} Get ${formatPosQty(bonusQty)} Gratis`;
+    return {
+      hasPromo: bonusQty > 0,
+      promoType: isB1g1 ? "b1g1" : "buy_x_get_y",
+      promoValue: bonusQty,
+      buyQty,
+      bonusQty,
+      finalPrice: cleanBase,
+      originalPrice: cleanBase,
+      discountAmount: 0,
+      label,
+      shortBadge: isB1g1 ? "Buy 1 Get 1" : `Buy ${formatPosQty(buyQty)} Get ${formatPosQty(bonusQty)}`,
+      appliesAtQty1: buyQty <= 1,
+      minQty: buyQty,
+      promoUnitPrice: cleanBase,
+      unitName: cleanUnit,
+      endDate: primary.end_date || "",
+      tiers: activeTiers,
+      source: "pos"
+    };
+  }
+
+  // Default: PRICE_TIER (Grosir)
+  const tierPrice = Math.max(0, Number(primary.unit_price || 0));
+  const discountAmount = Math.max(0, cleanBase - tierPrice);
+  const appliesAtQty1 = minQty <= 1 && tierPrice > 0 && tierPrice < cleanBase;
+  const label = appliesAtQty1
+    ? `Harga Promo ${formatRupiah(tierPrice)}`
+    : `Grosir ${formatRupiah(tierPrice)} (Min ${formatPosQty(minQty)} ${cleanUnit})`;
+  return {
+    hasPromo: tierPrice > 0 && (tierPrice < cleanBase || minQty > 1),
+    promoType: "wholesale",
+    promoValue: tierPrice,
+    finalPrice: appliesAtQty1 ? tierPrice : cleanBase,
+    originalPrice: cleanBase,
+    discountAmount,
+    label,
+    shortBadge: appliesAtQty1 ? `Promo ${formatRupiah(tierPrice)}` : `Grosir Min ${formatPosQty(minQty)}`,
+    appliesAtQty1,
+    minQty: minQty || 1,
+    promoUnitPrice: tierPrice,
+    unitName: cleanUnit,
+    endDate: primary.end_date || "",
+    tiers: activeTiers,
+    source: "pos"
+  };
+}
+
+function evaluateCatalogItemForQty(item, qty) {
+  const cleanQty = Math.max(0, Number(qty || 0));
+  const baseUnitPrice = Number(item.originalPrice ?? item.price ?? 0);
+  const tiers = Array.isArray(item.posPromoTiers) ? item.posPromoTiers : [];
+  const unitName = item.unit || "Pcs";
+
+  if (tiers.length === 0 || cleanQty <= 0) {
+    const unitPrice = Number(item.price ?? baseUnitPrice);
+    const hasCatalogPromo = Boolean(
+      item.promoDetails && item.promoDetails.hasPromo && item.promoDetails.source !== "pos"
+    );
+    return {
+      unitPrice,
+      originalUnitPrice: baseUnitPrice,
+      subtotal: Math.round(unitPrice * cleanQty),
+      freeQty: hasCatalogPromo && item.promoDetails.promoType === "b1g1" ? cleanQty : 0,
+      appliedLabel: hasCatalogPromo ? item.promoDetails.label : ""
+    };
+  }
+
+  const now = new Date();
+  let matched = null;
+  let highestMin = -1;
+  for (const tier of tiers) {
+    if (!isPosTierActiveNow(tier, now)) continue;
+    const minQ = Number(tier.min_qty || 0);
+    if (minQ > 0 && cleanQty >= minQ && minQ > highestMin) {
+      highestMin = minQ;
+      matched = tier;
+    }
+  }
+
+  if (!matched) {
+    return {
+      unitPrice: baseUnitPrice,
+      originalUnitPrice: baseUnitPrice,
+      subtotal: Math.round(baseUnitPrice * cleanQty),
+      freeQty: 0,
+      appliedLabel: ""
+    };
+  }
+
+  const pType = String(matched.promo_type || "PRICE_TIER").trim().toUpperCase();
+  if (pType === "PRICE_TIER") {
+    const tierPrice = Math.max(0, Number(matched.unit_price || baseUnitPrice));
+    return {
+      unitPrice: tierPrice,
+      originalUnitPrice: baseUnitPrice,
+      subtotal: Math.round(tierPrice * cleanQty),
+      freeQty: 0,
+      appliedLabel: `Grosir ${formatRupiah(tierPrice)}`
+    };
+  }
+  if (pType === "PERCENT_DISCOUNT") {
+    const pct = Math.min(100, Math.max(0, Number(matched.discount_value || 0)));
+    const gross = baseUnitPrice * cleanQty;
+    const off = Math.round((gross * pct) / 100);
+    const subtotal = Math.max(0, Math.round(gross - off));
+    return {
+      unitPrice: cleanQty > 0 ? Math.round(subtotal / cleanQty) : baseUnitPrice,
+      originalUnitPrice: baseUnitPrice,
+      subtotal,
+      freeQty: 0,
+      appliedLabel: `Diskon ${pct}%`
+    };
+  }
+  if (pType === "FIXED_DISCOUNT") {
+    const perUnit = Math.max(0, Number(matched.discount_value || 0));
+    const gross = baseUnitPrice * cleanQty;
+    const off = Math.min(gross, Math.round(perUnit * cleanQty));
+    const subtotal = Math.max(0, Math.round(gross - off));
+    return {
+      unitPrice: Math.max(0, baseUnitPrice - perUnit),
+      originalUnitPrice: baseUnitPrice,
+      subtotal,
+      freeQty: 0,
+      appliedLabel: `Potongan ${formatRupiah(perUnit)}/${unitName}`
+    };
+  }
+  if (pType === "BUY_X_GET_Y") {
+    const buyQty = Number(matched.min_qty || 1) > 0 ? Number(matched.min_qty || 1) : 1;
+    const getQty = Math.max(0, Number(matched.bonus_qty || 0));
+    const freeQty = Math.floor(cleanQty / buyQty) * getQty;
+    return {
+      unitPrice: baseUnitPrice,
+      originalUnitPrice: baseUnitPrice,
+      subtotal: Math.round(baseUnitPrice * cleanQty),
+      freeQty,
+      appliedLabel: freeQty > 0 ? `Buy ${formatPosQty(buyQty)} Get ${formatPosQty(getQty)} (+${formatPosQty(freeQty)} Gratis)` : ""
+    };
+  }
+
+  return {
+    unitPrice: baseUnitPrice,
+    originalUnitPrice: baseUnitPrice,
+    subtotal: Math.round(baseUnitPrice * cleanQty),
+    freeQty: 0,
+    appliedLabel: ""
+  };
+}
+
+function isProductOutOfStock(item) {
+  if (!item) return false;
+  if (typeof item.isOutOfStock === "boolean") return item.isOutOfStock;
+  const s = String(item.stock || item.cleanStock || "").trim().toLowerCase();
+  return s === "habis";
 }
 
 // Data produk katalog Shinemart
@@ -315,28 +781,128 @@ document.addEventListener("DOMContentLoaded", () => {
   fetchDynamicPromotionalSections();
 });
 
-function mapProductWithPromo(p) {
+function mapProductWithPromo(p, posIndex = posLiveIndex) {
   const promoInfo = parsePromo(p.stock);
   const originalPrice = Number(p.price) || 0;
-  const promoDetails = getPromoDetails(originalPrice, promoInfo.promo);
+  const catalogPromoDetails = getPromoDetails(originalPrice, promoInfo.promo);
+  const barcodeClean = String(p.barcode || "").trim();
+  const baseUnit = p.unit || "1 Pcs";
+  const baseStock = promoInfo.cleanStock || "Ready";
 
-  return {
+  const baseMapped = {
     id: p.id,
     name: p.name,
     price: originalPrice,
     category: String(p.category || "sembako").toLowerCase(),
     imageUrl: formatGoogleDriveImageUrl(p.image_url || p.imageUrl || p.image),
-    stock: promoInfo.cleanStock || "Ready",
-    unit: p.unit || "1 Pcs",
-    barcode: String(p.barcode || "").trim(),
+    stock: baseStock,
+    stockQty: null,
+    isOutOfStock: String(baseStock).trim().toLowerCase() === "habis",
+    unit: baseUnit,
+    barcode: barcodeClean,
     rawStock: p.stock,
     promo: promoInfo.promo,
-    promoDetails: promoDetails
+    promoDetails: catalogPromoDetails,
+    posPromoTiers: [],
+    posSynced: false,
+    posSku: "",
+    posBranch: ""
+  };
+
+  if (!posIndex || (!posIndex.byBarcode?.size && !posIndex.bySku?.size)) {
+    return baseMapped;
+  }
+
+  const bcKey = normalizePosKey(barcodeClean);
+  const skuKey = normalizePosKey(p.sku || "");
+  const posMatch =
+    (bcKey && posIndex.byBarcode.get(bcKey)) ||
+    (bcKey && posIndex.bySku.get(bcKey)) ||
+    (skuKey && posIndex.bySku.get(skuKey)) ||
+    null;
+
+  if (!posMatch || !posMatch.product) {
+    return baseMapped;
+  }
+
+  const posProd = posMatch.product;
+  const posUnit = posMatch.unit || {};
+  const conv = Math.max(0.0001, Number(posUnit.conversion_qty || 1));
+  const rawStockBase = Number(posProd.stock_qty || 0);
+  const rawUnitName = String(posUnit.unit_name || posProd.base_unit_name || "Pcs").trim();
+  const isKg = /^(kg|kilogram|kilo|kgs)$/i.test(rawUnitName);
+  const unitStock = isKg
+    ? Math.max(0, Math.round((rawStockBase / conv) * 100) / 100)
+    : Math.max(0, Math.floor(rawStockBase / conv));
+
+  const livePrice = Number(posUnit.selling_price ?? posProd.base_selling_price ?? originalPrice);
+  const liveStockText = unitStock <= 0 ? "Habis" : `Stok ${formatPosQty(unitStock)}`;
+  const liveUnitLabel = conv > 1 && posUnit.unit_name ? posUnit.unit_name : (p.unit || rawUnitName || "1 Pcs");
+  const posPromoDetails = buildPosPromoDetails(livePrice, rawUnitName, posUnit.price_tiers || []);
+
+  return {
+    ...baseMapped,
+    price: Number.isFinite(livePrice) && livePrice >= 0 ? livePrice : originalPrice,
+    stock: liveStockText,
+    stockQty: unitStock,
+    isOutOfStock: unitStock <= 0,
+    unit: liveUnitLabel,
+    promo: posPromoDetails.hasPromo ? posPromoDetails : null,
+    promoDetails: posPromoDetails,
+    posPromoTiers: posPromoDetails.tiers || [],
+    posSynced: true,
+    posSku: String(posProd.sku || ""),
+    posBranch: POS_BRANCH_CODE
   };
 }
 
+function syncCartWithLiveProducts() {
+  if (!Array.isArray(cartItems) || cartItems.length === 0 || !Array.isArray(productsList)) return;
+  const prodMap = new Map(productsList.map((p) => [String(p.id), p]));
+  let changed = false;
+
+  cartItems = cartItems.map((item) => {
+    const live = prodMap.get(String(item.id));
+    if (!live) return item;
+    const evalRes = evaluateCatalogItemForQty(
+      {
+        price: live.price,
+        originalPrice: live.price,
+        unit: live.unit,
+        posPromoTiers: live.posPromoTiers || [],
+        promoDetails: live.promoDetails || null
+      },
+      item.qty
+    );
+    changed = true;
+    return {
+      ...item,
+      name: live.name,
+      unit: live.unit,
+      originalPrice: live.price,
+      price: evalRes.unitPrice,
+      posPromoTiers: live.posPromoTiers || [],
+      promoDetails: live.promoDetails || null
+    };
+  });
+
+  if (changed) {
+    saveCartToStorage();
+  }
+}
+
+function refreshDynamicPromoSectionsFromLiveProducts() {
+  if (!Array.isArray(dynamicPromoSections) || dynamicPromoSections.length === 0) return;
+  const prodMap = new Map((productsList || []).map((p) => [String(p.id), p]));
+  dynamicPromoSections = dynamicPromoSections.map((sec) => ({
+    ...sec,
+    products: (sec.products || []).map((oldItem) => prodMap.get(String(oldItem.id)) || oldItem)
+  }));
+  renderDynamicPromotionalSections();
+}
+
 // ==============================================================================
-// FETCH KATALOG PRODUK DARI SUPABASE DATABASE
+// FETCH KATALOG PRODUK DARI SUPABASE DATABASE + LIVE FEED POS (CAB-01)
 // ==============================================================================
 async function fetchProductsFromDatabase() {
   const countDisplay = document.getElementById("productCountInfo");
@@ -344,59 +910,79 @@ async function fetchProductsFromDatabase() {
     countDisplay.innerHTML = `<span class="inline-flex items-center gap-2 text-sky-600 font-medium"><i class="fas fa-spinner fa-spin"></i> Memuat katalog produk dari database Supabase...</span>`;
   }
 
+  // Muat cache feed POS (jika ada) untuk rendering instan tanpa flicker
+  const cachedPosRows = readCachedPosFeed(true);
+  if (cachedPosRows && cachedPosRows.length > 0) {
+    posLiveIndex = buildPosProductIndex(cachedPosRows);
+  }
+
   // Tampilkan data lokal/cache terlebih dahulu jika ada
   const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
   if (cached) {
     try {
       const rawCached = JSON.parse(cached);
-      productsList = Array.isArray(rawCached) ? rawCached.map(mapProductWithPromo) : DEFAULT_PRODUCTS.map(mapProductWithPromo);
+      productsList = Array.isArray(rawCached)
+        ? rawCached.map((p) => mapProductWithPromo(p, posLiveIndex))
+        : DEFAULT_PRODUCTS.map((p) => mapProductWithPromo(p, posLiveIndex));
       renderProducts();
       updateCategoryCounts();
     } catch (e) {
-      productsList = DEFAULT_PRODUCTS.map(mapProductWithPromo);
+      productsList = DEFAULT_PRODUCTS.map((p) => mapProductWithPromo(p, posLiveIndex));
     }
   } else {
-    productsList = DEFAULT_PRODUCTS.map(mapProductWithPromo);
+    productsList = DEFAULT_PRODUCTS.map((p) => mapProductWithPromo(p, posLiveIndex));
     renderProducts();
     updateCategoryCounts();
   }
 
-  // Ambil langsung dari Supabase (dengan pagination batching agar bisa mengambil lebih dari batas default 1.000 row)
+  // Ambil katalog Supabase + live feed POS CAB-01 secara paralel
   const supabaseClient = getSupabaseClient();
+  const posFeedPromise = fetchPosLiveCatalogFeed(false);
+
   if (supabaseClient) {
     try {
-      let allData = [];
-      let from = 0;
-      const step = 1000;
-      let hasMore = true;
+      const catalogFetchPromise = (async () => {
+        let allData = [];
+        let from = 0;
+        const step = 1000;
+        let hasMore = true;
 
-      while (hasMore) {
-        const { data, error } = await supabaseClient
-          .from("products")
-          .select("*")
-          .order("id", { ascending: true })
-          .range(from, from + step - 1);
+        while (hasMore) {
+          const { data, error } = await supabaseClient
+            .from("products")
+            .select("*")
+            .order("id", { ascending: true })
+            .range(from, from + step - 1);
 
-        if (error) throw error;
+          if (error) throw error;
 
-        if (data && data.length > 0) {
-          allData = allData.concat(data);
-          if (data.length < step) {
-            hasMore = false;
+          if (data && data.length > 0) {
+            allData = allData.concat(data);
+            if (data.length < step) {
+              hasMore = false;
+            } else {
+              from += step;
+            }
           } else {
-            from += step;
+            hasMore = false;
           }
-        } else {
-          hasMore = false;
         }
+        return allData;
+      })();
+
+      const [allData, posRows] = await Promise.all([catalogFetchPromise, posFeedPromise]);
+
+      if (Array.isArray(posRows) && posRows.length > 0) {
+        posLiveIndex = buildPosProductIndex(posRows);
       }
 
       if (allData.length > 0) {
-        productsList = allData.map(mapProductWithPromo);
-
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(productsList));
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(allData));
+        productsList = allData.map((p) => mapProductWithPromo(p, posLiveIndex));
+        syncCartWithLiveProducts();
         renderProducts();
         updateCategoryCounts();
+        refreshDynamicPromoSectionsFromLiveProducts();
 
         if (countDisplay) {
           countDisplay.textContent = `Menampilkan ${productsList.length} produk pilihan`;
@@ -405,11 +991,37 @@ async function fetchProductsFromDatabase() {
       }
     } catch (sbError) {
       console.warn("Koneksi Supabase error, menggunakan cache lokal:", sbError);
+      try {
+        const posRows = await posFeedPromise;
+        if (Array.isArray(posRows) && posRows.length > 0) {
+          posLiveIndex = buildPosProductIndex(posRows);
+          productsList = productsList.map((p) => mapProductWithPromo(p, posLiveIndex));
+          syncCartWithLiveProducts();
+          renderProducts();
+          updateCategoryCounts();
+          refreshDynamicPromoSectionsFromLiveProducts();
+        }
+      } catch {
+        // Abaikan error fallback
+      }
       if (countDisplay) {
         countDisplay.textContent = `Menampilkan ${productsList.length} produk pilihan`;
       }
     }
   } else {
+    try {
+      const posRows = await posFeedPromise;
+      if (Array.isArray(posRows) && posRows.length > 0) {
+        posLiveIndex = buildPosProductIndex(posRows);
+        productsList = productsList.map((p) => mapProductWithPromo(p, posLiveIndex));
+        syncCartWithLiveProducts();
+        renderProducts();
+        updateCategoryCounts();
+        refreshDynamicPromoSectionsFromLiveProducts();
+      }
+    } catch {
+      // Abaikan error fallback
+    }
     if (countDisplay) {
       countDisplay.textContent = `Menampilkan ${productsList.length} produk pilihan`;
     }
@@ -442,13 +1054,21 @@ function addToCart(productId, qty = 1) {
   const product = productsList.find(p => String(p.id) === String(productId));
   if (!product) return;
 
-  const effectivePrice = product.promoDetails && product.promoDetails.hasPromo
+  if (isProductOutOfStock(product)) {
+    showToast(`Maaf, stok "${product.name}" sedang habis.`, "info");
+    return;
+  }
+
+  const effectivePrice = product.promoDetails && product.promoDetails.hasPromo && product.promoDetails.appliesAtQty1 !== false
     ? product.promoDetails.finalPrice
     : product.price;
 
   const existingIdx = cartItems.findIndex(item => String(item.id) === String(productId));
   if (existingIdx > -1) {
     cartItems[existingIdx].qty += qty;
+    cartItems[existingIdx].originalPrice = product.price;
+    cartItems[existingIdx].posPromoTiers = product.posPromoTiers || [];
+    cartItems[existingIdx].promoDetails = product.promoDetails || null;
   } else {
     cartItems.push({
       id: product.id,
@@ -456,6 +1076,7 @@ function addToCart(productId, qty = 1) {
       price: effectivePrice,
       originalPrice: product.price,
       promoDetails: product.promoDetails || null,
+      posPromoTiers: product.posPromoTiers || [],
       unit: product.unit,
       imageUrl: product.imageUrl || product.image,
       qty: qty
@@ -582,19 +1203,31 @@ function renderCartModal() {
   let totalQty = 0;
 
   container.innerHTML = cartItems.map(item => {
-    const subtotal = item.price * item.qty;
+    const evalRes = evaluateCatalogItemForQty(item, item.qty);
+    const subtotal = evalRes.subtotal;
     grandTotal += subtotal;
     totalQty += item.qty;
 
-    const promoBadge = item.promoDetails && item.promoDetails.hasPromo ? `
-      <span class="inline-flex items-center gap-1 text-[9px] font-black px-1.5 py-0.5 rounded bg-pink-100 text-pink-600 border border-pink-200">
-        <i class="fas fa-bolt text-rose-500"></i> ${item.promoDetails.label}
+    const badgeText =
+      evalRes.appliedLabel ||
+      (item.promoDetails && item.promoDetails.hasPromo ? item.promoDetails.label : "");
+    const isAppliedNow = Boolean(evalRes.appliedLabel);
+    const promoBadge = badgeText ? `
+      <span class="inline-flex items-center gap-1 text-[9px] font-black px-1.5 py-0.5 rounded border ${
+        isAppliedNow
+          ? "bg-pink-100 text-pink-700 border-pink-200"
+          : "bg-amber-50 text-amber-700 border-amber-200"
+      }">
+        <i class="fas ${isAppliedNow ? "fa-bolt text-rose-500" : "fa-tag text-amber-500"}"></i> ${badgeText}
       </span>
     ` : "";
 
-    const priceSubtext = item.promoDetails && item.promoDetails.hasPromo && item.originalPrice !== item.price
-      ? `${item.unit || '1 Pcs'} • <span class="line-through text-slate-400">${formatRupiah(item.originalPrice)}</span> <span class="text-rose-600 font-bold">${formatRupiah(item.price)}</span>`
-      : `${item.unit || '1 Pcs'} • ${formatRupiah(item.price)}`;
+    const priceSubtext = evalRes.originalUnitPrice !== evalRes.unitPrice
+      ? `${item.unit || '1 Pcs'} • <span class="line-through text-slate-400">${formatRupiah(evalRes.originalUnitPrice)}</span> <span class="text-rose-600 font-bold">${formatRupiah(evalRes.unitPrice)}</span>`
+      : `${item.unit || '1 Pcs'} • ${formatRupiah(evalRes.unitPrice)}`;
+    const freeNote = evalRes.freeQty > 0
+      ? `<div class="text-[10px] font-extrabold text-purple-700">+ Gratis ${formatPosQty(evalRes.freeQty)} ${item.unit || "Pcs"}</div>`
+      : "";
 
     return `
       <div class="flex items-center justify-between p-3.5 bg-slate-50 hover:bg-sky-50/50 rounded-2xl border border-slate-100 transition-colors">
@@ -606,6 +1239,7 @@ function renderCartModal() {
               ${promoBadge}
             </div>
             <span class="text-[11px] text-slate-400 block">${priceSubtext}</span>
+            ${freeNote}
             <div class="text-xs font-extrabold text-[#0077d6] mt-0.5">${formatRupiah(subtotal)}</div>
           </div>
         </div>
@@ -641,10 +1275,15 @@ function checkoutCartViaWhatsApp() {
   let totalPerkiraan = 0;
 
   cartItems.forEach((item, index) => {
-    const subtotal = item.price * item.qty;
+    const evalRes = evaluateCatalogItemForQty(item, item.qty);
+    const subtotal = evalRes.subtotal;
     totalPerkiraan += subtotal;
-    const promoNote = item.promoDetails && item.promoDetails.hasPromo ? ` [PROMO: ${item.promoDetails.label}]` : "";
-    itemsText += `${index + 1}. ${item.name}${promoNote} - ${item.qty} x ${formatRupiah(item.price)} = ${formatRupiah(subtotal)}\n`;
+    const promoNote = evalRes.appliedLabel
+      ? ` [PROMO: ${evalRes.appliedLabel}]`
+      : item.promoDetails && item.promoDetails.hasPromo
+      ? ` [Info Promo: ${item.promoDetails.label}]`
+      : "";
+    itemsText += `${index + 1}. ${item.name}${promoNote} - ${item.qty} x ${formatRupiah(evalRes.unitPrice)} = ${formatRupiah(subtotal)}\n`;
   });
 
   const fullMessage = 
@@ -664,12 +1303,16 @@ function orderSingleItemWA(productId) {
   const product = productsList.find(p => String(p.id) === String(productId));
   if (!product) return;
 
-  const effectivePrice = product.promoDetails && product.promoDetails.hasPromo
-    ? product.promoDetails.finalPrice
-    : product.price;
+  const hasPromo = Boolean(product.promoDetails && product.promoDetails.hasPromo);
+  const effectivePrice =
+    hasPromo && product.promoDetails.appliesAtQty1 !== false
+      ? product.promoDetails.finalPrice
+      : product.price;
 
-  const promoNote = product.promoDetails && product.promoDetails.hasPromo
-    ? ` [PROMO: ${product.promoDetails.label} - dari ${formatRupiah(product.price)} jadi ${formatRupiah(effectivePrice)}]`
+  const promoNote = hasPromo
+    ? effectivePrice < product.price
+      ? ` [PROMO: ${product.promoDetails.label} - dari ${formatRupiah(product.price)} jadi ${formatRupiah(effectivePrice)}]`
+      : ` [PROMO: ${product.promoDetails.label} - harga satuan ${formatRupiah(product.price)}]`
     : ` - ${formatRupiah(product.price)}`;
 
   const message = 
@@ -725,47 +1368,71 @@ function renderPromoSection() {
 
   promoCarousel.innerHTML = promoProducts.map((product) => {
     const promo = product.promoDetails;
+    const isOutOfStock = isProductOutOfStock(product);
     const imageSrc = formatGoogleDriveImageUrl(product.imageUrl || product.image);
 
-    let ribbonText = promo.label;
+    let ribbonText = promo.shortBadge || promo.label;
     let ribbonIcon = "fa-bolt";
     let ribbonBg = "bg-gradient-to-r from-pink-500 to-rose-600";
 
     if (promo.promoType === "percent") {
-      ribbonText = `Diskon ${promo.promoValue}%`;
+      ribbonText = promo.shortBadge || `Diskon ${promo.promoValue}%`;
       ribbonIcon = "fa-bolt";
       ribbonBg = "bg-gradient-to-r from-pink-500 to-rose-600";
-    } else if (promo.promoType === "b1g1") {
-      ribbonText = "Buy 1 Get 1";
+    } else if (promo.promoType === "b1g1" || promo.promoType === "buy_x_get_y") {
+      ribbonText = promo.shortBadge || promo.label;
       ribbonIcon = "fa-gift";
       ribbonBg = "bg-gradient-to-r from-purple-600 to-pink-600";
     } else if (promo.promoType === "nominal") {
-      ribbonText = `Hemat ${formatRupiah(promo.discountAmount)}`;
+      ribbonText = promo.shortBadge || `Hemat ${formatRupiah(promo.discountAmount)}`;
       ribbonIcon = "fa-tag";
       ribbonBg = "bg-gradient-to-r from-rose-500 to-red-600";
+    } else if (promo.promoType === "wholesale") {
+      ribbonText = promo.shortBadge || "Harga Grosir";
+      ribbonIcon = "fa-boxes";
+      ribbonBg = "bg-gradient-to-r from-amber-500 to-orange-600";
     }
 
     let priceHtml = "";
-    if (promo.promoType === "percent" || promo.promoType === "nominal") {
+    const directDrop = promo.appliesAtQty1 !== false && promo.finalPrice < product.price;
+    if (directDrop) {
       priceHtml = `
         <div class="flex flex-col">
           <span class="text-[9px] sm:text-[11px] text-slate-400 line-through font-semibold leading-tight">${formatRupiah(product.price)}</span>
           <span class="text-xs sm:text-base font-black text-rose-600 leading-tight">${formatRupiah(promo.finalPrice)}</span>
         </div>
       `;
-    } else if (promo.promoType === "b1g1") {
+    } else if (promo.promoType === "wholesale") {
       priceHtml = `
         <div class="flex flex-col">
           <span class="text-xs sm:text-base font-black text-[#0077d6] leading-tight">${formatRupiah(product.price)}</span>
-          <span class="text-[8px] sm:text-[10px] font-extrabold text-purple-700 bg-purple-100 px-1 py-0.5 rounded w-fit mt-0.5">Beli 1 Gratis 1</span>
+          <span class="text-[8px] sm:text-[10px] font-extrabold text-amber-800 bg-amber-100 px-1 py-0.5 rounded w-fit mt-0.5 leading-tight">Grosir ${formatRupiah(promo.promoUnitPrice)} (Min ${formatPosQty(promo.minQty)})</span>
+        </div>
+      `;
+    } else if (promo.promoType === "b1g1" || promo.promoType === "buy_x_get_y") {
+      priceHtml = `
+        <div class="flex flex-col">
+          <span class="text-xs sm:text-base font-black text-[#0077d6] leading-tight">${formatRupiah(product.price)}</span>
+          <span class="text-[8px] sm:text-[10px] font-extrabold text-purple-700 bg-purple-100 px-1 py-0.5 rounded w-fit mt-0.5 leading-tight">${promo.label}</span>
+        </div>
+      `;
+    } else if (promo.promoType === "percent" || promo.promoType === "nominal") {
+      priceHtml = `
+        <div class="flex flex-col">
+          <span class="text-xs sm:text-base font-black text-[#0077d6] leading-tight">${formatRupiah(product.price)}</span>
+          <span class="text-[8px] sm:text-[10px] font-extrabold text-rose-700 bg-rose-100 px-1 py-0.5 rounded w-fit mt-0.5 leading-tight">${promo.label}</span>
         </div>
       `;
     } else {
       priceHtml = `<span class="text-xs sm:text-base font-black text-[#0077d6]">${formatRupiah(product.price)}</span>`;
     }
 
+    const stockBadgeClass = isOutOfStock
+      ? "bg-red-100 text-red-700 font-bold"
+      : "badge-stock";
+
     return `
-      <div class="promo-carousel-card shrink-0 bg-white rounded-2xl shadow-sm border-2 border-pink-300 hover:border-pink-500 hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group">
+      <div class="promo-carousel-card shrink-0 bg-white rounded-2xl shadow-sm border-2 border-pink-300 hover:border-pink-500 hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group ${isOutOfStock ? "opacity-80" : ""}">
         <div class="product-card-body" onclick="openProductPreview('${product.id}')">
           <div class="product-image-wrap relative">
             <div class="absolute top-1.5 left-1.5 z-10 ${ribbonBg} text-white text-[8px] sm:text-[10px] font-black px-1.5 py-0.5 sm:px-2 sm:py-0.5 rounded uppercase shadow-sm flex items-center gap-1">
@@ -778,9 +1445,9 @@ function renderPromoSection() {
           </div>
 
           <div class="p-2 sm:p-3">
-            <div class="flex items-center justify-between text-[9px] sm:text-[10px] text-slate-500 mb-0.5">
-              <span class="capitalize font-bold text-[#0077d6] truncate max-w-[65%]">${product.category}</span>
-              <span class="badge-stock px-1 rounded-full text-[8px] sm:text-[9px] shrink-0">${product.stock || 'Ready'}</span>
+            <div class="flex items-center justify-between text-[9px] sm:text-[10px] text-slate-500 mb-0.5 gap-1">
+              <span class="capitalize font-bold text-[#0077d6] truncate max-w-[60%]">${product.category}</span>
+              <span class="${stockBadgeClass} px-1.5 py-0.5 rounded-full text-[8px] sm:text-[9px] shrink-0">${product.stock || 'Ready'}</span>
             </div>
 
             <h3 class="font-bold text-slate-800 text-[11px] sm:text-xs mb-1 line-clamp-2 leading-tight group-hover:text-pink-600 transition-colors" title="${product.name}">
@@ -796,10 +1463,16 @@ function renderPromoSection() {
         </div>
 
         <div class="p-2 sm:p-3 pt-0 space-y-1">
-          <button onclick="addToCart('${product.id}', 1)" class="w-full py-1.5 px-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 text-white text-[10px] sm:text-xs font-black flex items-center justify-center gap-1 shadow-sm transition active:scale-95">
-            <i class="fas fa-cart-plus text-[10px]"></i>
-            <span>+ Keranjang</span>
-          </button>
+          ${isOutOfStock ? `
+            <button disabled class="w-full py-1.5 px-2 rounded-xl bg-slate-200 text-slate-500 text-[10px] sm:text-xs font-bold flex items-center justify-center gap-1 cursor-not-allowed">
+              <span>Stok Habis</span>
+            </button>
+          ` : `
+            <button onclick="addToCart('${product.id}', 1)" class="w-full py-1.5 px-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 text-white text-[10px] sm:text-xs font-black flex items-center justify-center gap-1 shadow-sm transition active:scale-95">
+              <i class="fas fa-cart-plus text-[10px]"></i>
+              <span>+ Keranjang</span>
+            </button>
+          `}
           <button onclick="orderSingleItemWA('${product.id}')" class="w-full py-1 px-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-[9px] sm:text-[10px] font-bold flex items-center justify-center gap-1 transition">
             <i class="fab fa-whatsapp text-emerald-600 text-xs"></i>
             <span class="truncate">Tanya WA</span>
@@ -834,8 +1507,15 @@ function renderProducts() {
   const activeNorm = normalizeCategoryKey(activeCategory);
 
   // Filter produk:
-  // - Pisahkan produk yang sedang promo dari katalog reguler (kecuali user sengaja mencari kata 'promo' / 'diskon')
-  const isPromoSearch = searchQuery === "promo" || searchQuery === "diskon" || searchQuery === "b1g1";
+  // - Pisahkan produk yang sedang promo dari katalog reguler (kecuali user sengaja mencari kata 'promo' / 'diskon' / 'grosir' / dll.)
+  const isPromoSearch =
+    searchQuery === "promo" ||
+    searchQuery === "diskon" ||
+    searchQuery === "b1g1" ||
+    searchQuery === "grosir" ||
+    searchQuery === "buy" ||
+    searchQuery === "gratis" ||
+    searchQuery === "hemat";
 
   let filtered = productsList.filter((item) => {
     const itemNorm = normalizeCategoryKey(item.category);
@@ -887,13 +1567,44 @@ function renderProducts() {
   }
 
   container.innerHTML = paginatedProducts.map((product) => {
+    const isOutOfStock = isProductOutOfStock(product);
     const formattedPrice = formatRupiah(product.price);
     const imageSrc = formatGoogleDriveImageUrl(product.imageUrl || product.image);
+    const promo = product.promoDetails;
+    const hasPromo = Boolean(promo && promo.hasPromo);
+    const stockBadgeClass = isOutOfStock
+      ? "bg-red-100 text-red-700 font-bold"
+      : "badge-stock";
+
+    const promoRibbonHtml = hasPromo
+      ? `<span class="absolute top-2 left-2 z-10 ${
+          promo.promoType === "wholesale"
+            ? "bg-amber-500"
+            : promo.promoType === "b1g1" || promo.promoType === "buy_x_get_y"
+            ? "bg-purple-600"
+            : "bg-rose-600"
+        } text-white text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded uppercase shadow-sm">${
+          promo.shortBadge || promo.label
+        }</span>`
+      : "";
+
+    const priceBlockHtml = hasPromo
+      ? promo.appliesAtQty1 !== false && promo.finalPrice < product.price
+        ? `<div class="flex flex-col">
+             <span class="text-[10px] text-slate-400 line-through">${formattedPrice}</span>
+             <span class="text-sm sm:text-xl font-extrabold text-rose-600">${formatRupiah(promo.finalPrice)}</span>
+           </div>`
+        : `<div class="flex flex-col">
+             <span class="text-sm sm:text-xl font-extrabold text-[#0077d6]">${formattedPrice}</span>
+             <span class="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded w-fit mt-0.5">${promo.label}</span>
+           </div>`
+      : `<span class="text-sm sm:text-xl font-extrabold text-[#0077d6]">${formattedPrice}</span>`;
 
     return `
-      <div class="product-card rounded-2xl shadow-sm overflow-hidden flex flex-col justify-between group bg-white">
+      <div class="product-card rounded-2xl shadow-sm overflow-hidden flex flex-col justify-between group bg-white ${isOutOfStock ? "opacity-80" : ""}">
         <div class="product-card-body" onclick="openProductPreview('${product.id}')">
-          <div class="product-image-wrap">
+          <div class="product-image-wrap relative">
+            ${promoRibbonHtml}
             <img src="${imageSrc}" alt="${product.name}" loading="lazy" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=500';">
             <span class="absolute top-2 right-2 bg-[#38b6ff] text-white text-[9px] sm:text-[10px] font-extrabold px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md uppercase shadow-sm">
               ${product.category}
@@ -902,8 +1613,8 @@ function renderProducts() {
 
           <div class="p-2.5 sm:p-4">
             <div class="flex items-center justify-between text-[10px] sm:text-xs text-slate-500 mb-1 gap-1">
-              <span class="capitalize font-bold text-[#0077d6] bg-[#e8f7ff] px-1.5 py-0.5 rounded text-[10px] sm:text-xs truncate max-w-[65%]">${product.category}</span>
-              <span class="badge-stock px-1.5 py-0.5 rounded-full text-[9px] sm:text-[11px] shrink-0">${product.stock || 'Ready'}</span>
+              <span class="capitalize font-bold text-[#0077d6] bg-[#e8f7ff] px-1.5 py-0.5 rounded text-[10px] sm:text-xs truncate max-w-[60%]">${product.category}</span>
+              <span class="${stockBadgeClass} px-1.5 py-0.5 rounded-full text-[9px] sm:text-[11px] shrink-0">${product.stock || 'Ready'}</span>
             </div>
 
             <h3 class="font-bold text-slate-800 text-xs sm:text-base mb-1 group-hover:text-[#38b6ff] transition-colors line-clamp-2 leading-snug sm:leading-normal" title="${product.name}">
@@ -913,16 +1624,22 @@ function renderProducts() {
             <p class="text-[10px] sm:text-xs text-slate-400 mb-1.5 sm:mb-2 truncate">${product.unit || '1 Pcs'}</p>
 
             <div class="mb-2 sm:mb-4">
-              <span class="text-sm sm:text-xl font-extrabold text-[#0077d6]">${formattedPrice}</span>
+              ${priceBlockHtml}
             </div>
           </div>
         </div>
 
         <div class="p-2.5 sm:p-4 pt-0 space-y-1.5 sm:space-y-2">
-          <button onclick="addToCart('${product.id}', 1)" class="w-full py-1.5 sm:py-2.5 px-2 sm:px-3 rounded-xl bg-gradient-to-r from-[#ff66c4] to-[#e043a5] hover:from-[#e043a5] text-white text-[11px] sm:text-sm font-extrabold flex items-center justify-center gap-1.5 sm:gap-2 shadow-sm transition">
-            <i class="fas fa-cart-plus text-xs sm:text-base"></i>
-            <span>+ Keranjang</span>
-          </button>
+          ${isOutOfStock ? `
+            <button disabled class="w-full py-1.5 sm:py-2.5 px-2 sm:px-3 rounded-xl bg-slate-200 text-slate-500 text-[11px] sm:text-sm font-bold flex items-center justify-center gap-1.5 cursor-not-allowed">
+              <span>Stok Habis</span>
+            </button>
+          ` : `
+            <button onclick="addToCart('${product.id}', 1)" class="w-full py-1.5 sm:py-2.5 px-2 sm:px-3 rounded-xl bg-gradient-to-r from-[#ff66c4] to-[#e043a5] hover:from-[#e043a5] text-white text-[11px] sm:text-sm font-extrabold flex items-center justify-center gap-1.5 sm:gap-2 shadow-sm transition">
+              <i class="fas fa-cart-plus text-xs sm:text-base"></i>
+              <span>+ Keranjang</span>
+            </button>
+          `}
           
           <button onclick="orderSingleItemWA('${product.id}')" class="w-full py-1 sm:py-2 px-2 sm:px-3 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-[10px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition">
             <i class="fab fa-whatsapp text-emerald-600 text-xs sm:text-sm"></i>
@@ -1454,6 +2171,7 @@ function openProductPreview(productId) {
 
   const isPromo = product.promoDetails && product.promoDetails.hasPromo;
   const promo = product.promoDetails;
+  const isOutOfStock = isProductOutOfStock(product);
   const imageSrc = formatGoogleDriveImageUrl(product.imageUrl || product.image);
 
   // Populate modal content
@@ -1461,43 +2179,93 @@ function openProductPreview(productId) {
   document.getElementById("previewImage").alt = product.name;
   document.getElementById("previewName").textContent = product.name;
   document.getElementById("previewCategory").textContent = product.category;
-  document.getElementById("previewStock").textContent = product.stock || "Ready";
+  const stockEl = document.getElementById("previewStock");
+  if (stockEl) {
+    stockEl.textContent = product.stock || "Ready";
+    stockEl.className = isOutOfStock
+      ? "px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700"
+      : "badge-stock px-2.5 py-0.5 rounded-full text-xs font-bold";
+  }
   document.getElementById("previewUnit").textContent = product.unit || "1 Pcs";
 
   const priceEl = document.getElementById("previewPrice");
   if (priceEl) {
-    if (isPromo && promo.promoType === "percent") {
-      priceEl.innerHTML = `
-        <div class="flex items-baseline gap-2 flex-wrap">
-          <span class="text-2xl font-black text-rose-600">${formatRupiah(promo.finalPrice)}</span>
-          <span class="text-sm text-slate-400 line-through font-semibold">${formatRupiah(product.price)}</span>
-          <span class="text-xs font-extrabold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-md uppercase">Diskon ${promo.promoValue}%</span>
-        </div>
-      `;
-    } else if (isPromo && promo.promoType === "nominal") {
-      priceEl.innerHTML = `
+    const directDrop = isPromo && promo.appliesAtQty1 !== false && promo.finalPrice < product.price;
+    let html = "";
+
+    if (directDrop) {
+      html = `
         <div class="flex items-baseline gap-2 flex-wrap">
           <span class="text-2xl font-black text-rose-600">${formatRupiah(promo.finalPrice)}</span>
           <span class="text-sm text-slate-400 line-through font-semibold">${formatRupiah(product.price)}</span>
           <span class="text-xs font-extrabold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-md uppercase">${promo.label}</span>
         </div>
       `;
-    } else if (isPromo && promo.promoType === "b1g1") {
-      priceEl.innerHTML = `
+    } else if (isPromo && (promo.promoType === "b1g1" || promo.promoType === "buy_x_get_y")) {
+      html = `
         <div class="flex items-baseline gap-2 flex-wrap">
           <span class="text-2xl font-black text-[#0077d6]">${formatRupiah(product.price)}</span>
-          <span class="text-xs font-extrabold bg-purple-100 text-purple-700 px-2 py-0.5 rounded-md uppercase">Buy 1 Get 1 Free</span>
+          <span class="text-xs font-extrabold bg-purple-100 text-purple-700 px-2 py-0.5 rounded-md uppercase">${promo.label}</span>
+        </div>
+      `;
+    } else if (isPromo && promo.promoType === "wholesale") {
+      html = `
+        <div class="flex items-baseline gap-2 flex-wrap">
+          <span class="text-2xl font-black text-[#0077d6]">${formatRupiah(product.price)}</span>
+          <span class="text-xs font-extrabold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-md uppercase">${promo.label}</span>
+        </div>
+      `;
+    } else if (isPromo) {
+      html = `
+        <div class="flex items-baseline gap-2 flex-wrap">
+          <span class="text-2xl font-black text-[#0077d6]">${formatRupiah(product.price)}</span>
+          <span class="text-xs font-extrabold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-md uppercase">${promo.label}</span>
         </div>
       `;
     } else {
-      priceEl.textContent = formatRupiah(product.price);
+      html = `<span class="text-2xl font-black text-[#0077d6]">${formatRupiah(product.price)}</span>`;
     }
+
+    // Tampilkan daftar lengkap semua aturan promo aktif dari POS (Grosir bertingkat, Diskon %, Potongan Rp, Buy X Get Y)
+    const tiers = Array.isArray(product.posPromoTiers) ? product.posPromoTiers : [];
+    if (tiers.length > 0) {
+      const unitLabel = (promo && promo.unitName) || product.unit || "Pcs";
+      html += `
+        <div class="mt-2 space-y-1">
+          <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Promo Aktif (POS):</div>
+          ${tiers.map((t) => {
+            const desc = describePosPromoTier(t, unitLabel);
+            const endText = formatPosPromoEndDate(t.end_date);
+            return `
+              <div class="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 flex items-center justify-between gap-2 flex-wrap">
+                <span><i class="fas fa-tag text-emerald-600 mr-1"></i>${desc}</span>
+                ${endText ? `<span class="text-[10px] text-emerald-700 font-medium">s/d ${endText}</span>` : ""}
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    priceEl.innerHTML = html;
   }
 
   // Set button actions
-  document.getElementById("previewAddCartBtn").onclick = () => {
-    addToCart(product.id, 1);
-  };
+  const addBtn = document.getElementById("previewAddCartBtn");
+  if (addBtn) {
+    addBtn.disabled = isOutOfStock;
+    if (isOutOfStock) {
+      addBtn.className = "w-full py-3 px-4 rounded-xl bg-slate-200 text-slate-500 text-sm font-bold flex items-center justify-center gap-2 cursor-not-allowed";
+      addBtn.innerHTML = `<span>Stok Habis</span>`;
+      addBtn.onclick = null;
+    } else {
+      addBtn.className = "w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#ff66c4] to-[#e043a5] hover:from-[#e043a5] text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition";
+      addBtn.innerHTML = `<i class="fas fa-cart-plus"></i><span>+ Tambah ke Keranjang</span>`;
+      addBtn.onclick = () => {
+        addToCart(product.id, 1);
+      };
+    }
+  }
   document.getElementById("previewWaBtn").onclick = () => {
     orderSingleItemWA(product.id);
   };
@@ -1598,7 +2366,7 @@ async function fetchDynamicPromotionalSections() {
       console.warn("Gagal load item seksi:", itErr);
     }
 
-    // Siapkan peta produk dari database / memory
+    // Siapkan peta produk dari productsList (sudah ter-merge live dengan POS CAB-01 jika tersedia)
     const prodMap = new Map((productsList || []).map((p) => [String(p.id), p]));
     const missingProductIds = items
       .map((it) => String(it.product_id))
@@ -1610,7 +2378,7 @@ async function fetchDynamicPromotionalSections() {
           .from("products")
           .select("*")
           .in("id", missingProductIds);
-        (dbProds || []).forEach((p) => prodMap.set(String(p.id), p));
+        (dbProds || []).forEach((p) => prodMap.set(String(p.id), mapProductWithPromo(p, posLiveIndex)));
       } catch (pErr) {
         console.warn("Gagal mengambil detail produk seksi promo:", pErr);
       }
@@ -1624,7 +2392,7 @@ async function fetchDynamicPromotionalSections() {
       }
       const p = prodMap.get(String(it.product_id));
       if (p) {
-        itemsBySection[it.section_id].push(mapProductWithPromo(p));
+        itemsBySection[it.section_id].push(p.posSynced !== undefined ? p : mapProductWithPromo(p, posLiveIndex));
       }
     });
 
@@ -1812,34 +2580,68 @@ function renderDynamicPromotionalSections() {
       let discountBadgeHtml = "";
 
       if (hasPromo) {
+        const directDrop = promo.appliesAtQty1 !== false && finalPrice < item.price;
         if (promoType === "percent") {
           discountBadgeHtml = `
             <span class="absolute top-2 left-2 z-10 bg-gradient-to-r from-[#ff66c4] to-[#e043a5] text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
-              <i class="fas fa-bolt text-yellow-200 mr-0.5"></i> ${promoValue}% OFF
+              <i class="fas fa-bolt text-yellow-200 mr-0.5"></i> ${promo.shortBadge || `${promoValue}% OFF`}
             </span>
           `;
-          priceDisplayHtml = `
-            <div class="flex flex-col">
-              <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
-              <span class="text-xs sm:text-sm font-black text-pink-600 leading-tight">${formatRupiah(finalPrice)}</span>
-            </div>
-          `;
+          priceDisplayHtml = directDrop
+            ? `
+              <div class="flex flex-col">
+                <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-xs sm:text-sm font-black text-pink-600 leading-tight">${formatRupiah(finalPrice)}</span>
+              </div>
+            `
+            : `
+              <div class="flex flex-col">
+                <span class="text-xs sm:text-sm font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-[9px] font-bold text-rose-600 leading-tight">${promo.label || ""}</span>
+              </div>
+            `;
         } else if (promoType === "nominal") {
           discountBadgeHtml = `
             <span class="absolute top-2 left-2 z-10 bg-emerald-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
-              HEMAT
+              ${promo.shortBadge || "HEMAT"}
             </span>
           `;
-          priceDisplayHtml = `
-            <div class="flex flex-col">
-              <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
-              <span class="text-xs sm:text-sm font-black text-emerald-600 leading-tight">${formatRupiah(finalPrice)}</span>
-            </div>
-          `;
-        } else if (promoType === "b1g1") {
+          priceDisplayHtml = directDrop
+            ? `
+              <div class="flex flex-col">
+                <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-xs sm:text-sm font-black text-emerald-600 leading-tight">${formatRupiah(finalPrice)}</span>
+              </div>
+            `
+            : `
+              <div class="flex flex-col">
+                <span class="text-xs sm:text-sm font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-[9px] font-bold text-emerald-700 leading-tight">${promo.label || ""}</span>
+              </div>
+            `;
+        } else if (promoType === "wholesale") {
           discountBadgeHtml = `
             <span class="absolute top-2 left-2 z-10 bg-amber-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
-              <i class="fas fa-gift mr-0.5"></i> BUY 1 GET 1
+              <i class="fas fa-boxes mr-0.5"></i> ${promo.shortBadge || "GROSIR"}
+            </span>
+          `;
+          priceDisplayHtml = directDrop
+            ? `
+              <div class="flex flex-col">
+                <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-xs sm:text-sm font-black text-amber-600 leading-tight">${formatRupiah(finalPrice)}</span>
+              </div>
+            `
+            : `
+              <div class="flex flex-col">
+                <span class="text-xs sm:text-sm font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-[9px] font-bold text-amber-700 leading-tight">Grosir ${formatRupiah(promo.promoUnitPrice || item.price)} (Min ${formatPosQty(promo.minQty || 1)})</span>
+              </div>
+            `;
+        } else if (promoType === "b1g1" || promoType === "buy_x_get_y") {
+          discountBadgeHtml = `
+            <span class="absolute top-2 left-2 z-10 bg-purple-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+              <i class="fas fa-gift mr-0.5"></i> ${(promo.shortBadge || "BUY 1 GET 1").toUpperCase()}
             </span>
           `;
         }
@@ -2141,34 +2943,68 @@ function renderPromotionalSectionDetailModal(sec) {
     let discountBadgeHtml = "";
 
     if (hasPromo) {
+      const directDrop = promo.appliesAtQty1 !== false && finalPrice < item.price;
       if (promoType === "percent") {
         discountBadgeHtml = `
           <span class="absolute top-2 left-2 z-10 bg-gradient-to-r from-[#ff66c4] to-[#e043a5] text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
-            <i class="fas fa-bolt text-yellow-200 mr-0.5"></i> ${promoValue}% OFF
+            <i class="fas fa-bolt text-yellow-200 mr-0.5"></i> ${promo.shortBadge || `${promoValue}% OFF`}
           </span>
         `;
-        priceDisplayHtml = `
-          <div class="flex flex-col">
-            <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
-            <span class="text-xs sm:text-sm md:text-base font-black text-pink-600 leading-tight">${formatRupiah(finalPrice)}</span>
-          </div>
-        `;
+        priceDisplayHtml = directDrop
+          ? `
+            <div class="flex flex-col">
+              <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
+              <span class="text-xs sm:text-sm md:text-base font-black text-pink-600 leading-tight">${formatRupiah(finalPrice)}</span>
+            </div>
+          `
+          : `
+            <div class="flex flex-col">
+              <span class="text-xs sm:text-sm md:text-base font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+              <span class="text-[9px] font-bold text-rose-600 leading-tight">${promo.label || ""}</span>
+            </div>
+          `;
       } else if (promoType === "nominal") {
         discountBadgeHtml = `
           <span class="absolute top-2 left-2 z-10 bg-emerald-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
-            HEMAT
+            ${promo.shortBadge || "HEMAT"}
           </span>
         `;
-        priceDisplayHtml = `
-          <div class="flex flex-col">
-            <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
-            <span class="text-xs sm:text-sm md:text-base font-black text-emerald-600 leading-tight">${formatRupiah(finalPrice)}</span>
-          </div>
-        `;
-      } else if (promoType === "b1g1") {
+        priceDisplayHtml = directDrop
+          ? `
+            <div class="flex flex-col">
+              <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
+              <span class="text-xs sm:text-sm md:text-base font-black text-emerald-600 leading-tight">${formatRupiah(finalPrice)}</span>
+            </div>
+          `
+          : `
+            <div class="flex flex-col">
+              <span class="text-xs sm:text-sm md:text-base font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+              <span class="text-[9px] font-bold text-emerald-700 leading-tight">${promo.label || ""}</span>
+            </div>
+          `;
+      } else if (promoType === "wholesale") {
         discountBadgeHtml = `
           <span class="absolute top-2 left-2 z-10 bg-amber-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
-            <i class="fas fa-gift mr-0.5"></i> BUY 1 GET 1
+            <i class="fas fa-boxes mr-0.5"></i> ${promo.shortBadge || "GROSIR"}
+          </span>
+        `;
+        priceDisplayHtml = directDrop
+          ? `
+            <div class="flex flex-col">
+              <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
+              <span class="text-xs sm:text-sm md:text-base font-black text-amber-600 leading-tight">${formatRupiah(finalPrice)}</span>
+            </div>
+          `
+          : `
+            <div class="flex flex-col">
+              <span class="text-xs sm:text-sm md:text-base font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+              <span class="text-[9px] font-bold text-amber-700 leading-tight">Grosir ${formatRupiah(promo.promoUnitPrice || item.price)} (Min ${formatPosQty(promo.minQty || 1)})</span>
+            </div>
+          `;
+      } else if (promoType === "b1g1" || promoType === "buy_x_get_y") {
+        discountBadgeHtml = `
+          <span class="absolute top-2 left-2 z-10 bg-purple-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+            <i class="fas fa-gift mr-0.5"></i> ${(promo.shortBadge || "BUY 1 GET 1").toUpperCase()}
           </span>
         `;
       }
