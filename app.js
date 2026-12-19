@@ -9,15 +9,26 @@
  * ==============================================================================
  */
 
-// Konfigurasi Database Supabase
+// Konfigurasi Database Supabase Katalog (Foto, Banner, Section, Orders)
 const DEFAULT_SUPABASE_URL = "https://amuqgtdyecgdxclqwanj.supabase.co"; 
 const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_G-am3ojwBmpNqbZDi5qciA_6fn37rX9"; 
+
+// Konfigurasi Read-Only Live Feed POS (Harga, Stok, & Promo Cabang Utama CAB-01)
+const POS_SUPABASE_URL = "https://sspafsuypniwbzzbvlfq.supabase.co";
+const POS_SUPABASE_ANON_KEY = "sb_publishable_hL83Qf1Ogcp34whnRWpzgw_kyuqxxbx";
+const POS_BRANCH_CODE = "CAB-01";
+const POS_FEED_CACHE_KEY = "shinemart_pos_catalog_feed_v2";
+const POS_FEED_CACHE_TTL_MS = 2 * 60 * 1000; // 2 menit
 
 const LOCAL_STORAGE_KEY = "shinemart_products_data";
 const CART_STORAGE_KEY = "shinemart_shopping_cart";
 const STORE_WA_NUMBER = "6285198963411"; // Nomor WhatsApp Kasir (+62 851-9896-3411)
 
-// Helper Supabase Client
+let posSupabaseClientInstance = null;
+let posLiveIndex = null;
+let lastRawCatalogRows = [];
+
+// Helper Supabase Client Katalog
 function getSupabaseClient() {
   const url = localStorage.getItem("shinemart_supabase_url") || DEFAULT_SUPABASE_URL;
   const key = localStorage.getItem("shinemart_supabase_anon_key") || DEFAULT_SUPABASE_ANON_KEY;
@@ -30,6 +41,129 @@ function getSupabaseClient() {
     }
   }
   return null;
+}
+
+// Helper Supabase Client POS (Read-Only, tanpa persistSession agar tidak bentrok dengan Auth Katalog)
+function getPosSupabaseClient() {
+  if (posSupabaseClientInstance) return posSupabaseClientInstance;
+  if (typeof supabase !== "undefined" && POS_SUPABASE_URL && POS_SUPABASE_ANON_KEY) {
+    try {
+      posSupabaseClientInstance = supabase.createClient(POS_SUPABASE_URL, POS_SUPABASE_ANON_KEY, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false
+        }
+      });
+      return posSupabaseClientInstance;
+    } catch (e) {
+      console.warn("Inisialisasi POS Supabase client gagal:", e);
+      return null;
+    }
+  }
+  return null;
+}
+
+function normalizePosKey(val) {
+  return String(val || "").trim().toLowerCase().replace(/\s+/g, "");
+}
+
+function buildPosProductIndex(posRows) {
+  const byBarcode = new Map();
+  const bySku = new Map();
+  const rows = Array.isArray(posRows) ? posRows : [];
+  if (rows.length === 0) {
+    return { byBarcode, bySku, rows: [], count: 0 };
+  }
+
+  for (const prod of rows) {
+    if (!prod || typeof prod !== "object") continue;
+    const units = Array.isArray(prod.units) ? prod.units : [];
+    const baseUnit =
+      units.find((u) => Math.abs(Number(u.conversion_qty || 1) - 1) < 0.0001) ||
+      units[0] || {
+        unit_name: prod.base_unit_name || "Pcs",
+        barcode: prod.base_barcode || "",
+        conversion_qty: 1,
+        selling_price: prod.base_selling_price || 0,
+        price_tiers: []
+      };
+
+    const skuKey = normalizePosKey(prod.sku);
+    if (skuKey && !bySku.has(skuKey)) {
+      bySku.set(skuKey, { product: prod, unit: baseUnit });
+    }
+
+    const baseBcKey = normalizePosKey(prod.base_barcode);
+    if (baseBcKey && !byBarcode.has(baseBcKey)) {
+      byBarcode.set(baseBcKey, { product: prod, unit: baseUnit });
+    }
+
+    for (const u of units) {
+      const uBcKey = normalizePosKey(u.barcode);
+      if (uBcKey && !byBarcode.has(uBcKey)) {
+        byBarcode.set(uBcKey, { product: prod, unit: u });
+      }
+    }
+  }
+
+  return { byBarcode, bySku, rows, count: rows.length };
+}
+
+function readCachedPosFeed(allowExpired = false) {
+  try {
+    const raw = localStorage.getItem(POS_FEED_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.rows) || parsed.branch !== POS_BRANCH_CODE) {
+      return null;
+    }
+    const age = Date.now() - Number(parsed.fetchedAt || 0);
+    if (!allowExpired && age > POS_FEED_CACHE_TTL_MS) {
+      return null;
+    }
+    return parsed.rows;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchPosLiveCatalogFeed(forceRefresh = false) {
+  if (!forceRefresh) {
+    const fresh = readCachedPosFeed(false);
+    if (fresh && fresh.length > 0) {
+      return fresh;
+    }
+  }
+
+  const posClient = getPosSupabaseClient();
+  if (!posClient) {
+    return readCachedPosFeed(true) || [];
+  }
+
+  try {
+    const { data, error } = await posClient.rpc("wp_rpc_public_catalog_list", {
+      p_branch_code: POS_BRANCH_CODE
+    });
+    if (error) throw error;
+    const rows = Array.isArray(data) ? data : [];
+    try {
+      localStorage.setItem(
+        POS_FEED_CACHE_KEY,
+        JSON.stringify({
+          branch: POS_BRANCH_CODE,
+          fetchedAt: Date.now(),
+          rows
+        })
+      );
+    } catch {
+      // Abaikan jika kuota localStorage penuh
+    }
+    return rows;
+  } catch (err) {
+    console.warn("[POS Feed] Gagal memuat feed live POS CAB-01, memakai cache/data katalog:", err);
+    return readCachedPosFeed(true) || [];
+  }
 }
 
 /**
@@ -62,22 +196,56 @@ function formatGoogleDriveImageUrl(url) {
 }
 
 /**
- * Ekstraksi info promo dari string stok (misal: "Ready [PROMO:percent:20]")
+ * Parse tanggal/jam lokal promo (format: YYYY-MM-DD atau YYYY-MM-DDTHH:MM)
+ */
+function parsePromoDateBoundary(rawStr, isEnd) {
+  if (!rawStr || typeof rawStr !== "string") return null;
+  const trimmed = rawStr.trim();
+  if (!trimmed) return null;
+
+  const m = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?$/);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const hasTime = m[4] !== undefined;
+  const hour = hasTime ? Number(m[4]) : (isEnd ? 23 : 0);
+  const minute = hasTime ? Number(m[5]) : (isEnd ? 59 : 0);
+  const second = isEnd ? 59 : 0;
+  const ms = isEnd ? 999 : 0;
+
+  const dt = new Date(year, month, day, hour, minute, second, ms);
+  return Number.isNaN(dt.getTime()) ? null : dt.getTime();
+}
+
+/**
+ * Ekstraksi info promo dari string stok (misal: "Ready [PROMO:percent:20]" atau "[PROMO:percent:20|2026-11-17T08:00~2026-11-24T23:59]")
+ * Otomatis mengembalikan harga normal (promo: null) jika periode belum mulai atau sudah berakhir.
  */
 function parsePromo(stockStr) {
   if (!stockStr || typeof stockStr !== "string") {
     return { cleanStock: stockStr || "Ready", promo: null };
   }
-  const match = stockStr.match(/\[PROMO:([a-z0-9_]+):?([0-9.]*)\]/i);
+  const match = stockStr.match(/\[PROMO:([a-z0-9_]+):?([0-9.]*)(?:\|([^~\]]*)~([^\]]*))?\]/i);
   if (match) {
     const type = match[1].toLowerCase();
     const value = Number(match[2]) || 0;
     const cleanStock = stockStr.replace(match[0], "").trim() || "Ready";
+    const startMs = parsePromoDateBoundary(match[3] || "", false);
+    const endMs = parsePromoDateBoundary(match[4] || "", true);
+    const now = Date.now();
+
+    if ((startMs !== null && now < startMs) || (endMs !== null && now > endMs)) {
+      return { cleanStock: cleanStock, promo: null };
+    }
+
     return {
       cleanStock: cleanStock,
       promo: {
         type: type, // 'percent', 'b1g1', 'nominal'
-        value: value
+        value: value,
+        startAt: match[3] || "",
+        endAt: match[4] || ""
       }
     };
   }
@@ -125,8 +293,342 @@ function getPromoDetails(originalPrice, promo) {
     finalPrice: finalPrice,
     originalPrice: basePrice,
     discountAmount: discountAmount,
-    label: label
+    label: label,
+    shortBadge: label,
+    appliesAtQty1: true,
+    minQty: 1,
+    promoUnitPrice: finalPrice,
+    tiers: [],
+    source: "catalog"
   };
+}
+
+function isPosTierActiveNow(tier, now = new Date()) {
+  if (!tier || typeof tier !== "object") return false;
+  if (tier.start_date) {
+    const s = new Date(tier.start_date);
+    if (!Number.isNaN(s.getTime()) && now < s) return false;
+  }
+  if (tier.end_date) {
+    const e = new Date(tier.end_date);
+    if (!Number.isNaN(e.getTime()) && now > e) return false;
+  }
+  return true;
+}
+
+function formatPosQty(val) {
+  const num = Number(val || 0);
+  if (!Number.isFinite(num)) return "0";
+  return num.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+}
+
+function formatPosPromoEndDate(isoStr) {
+  if (!isoStr) return "";
+  const dt = new Date(isoStr);
+  if (Number.isNaN(dt.getTime())) return "";
+  return dt.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric"
+  });
+}
+
+function describePosPromoTier(tier, unitName = "Pcs") {
+  const pType = String(tier.promo_type || "PRICE_TIER").trim().toUpperCase();
+  const minQty = Number(tier.min_qty || 1);
+  const unitLabel = unitName || "Pcs";
+  const minSuffix = minQty > 1 ? ` (Min ${formatPosQty(minQty)} ${unitLabel})` : "";
+
+  if (pType === "PERCENT_DISCOUNT") {
+    const pct = Math.min(100, Math.max(0, Number(tier.discount_value || 0)));
+    return `Diskon ${pct}%${minSuffix}`;
+  }
+  if (pType === "FIXED_DISCOUNT") {
+    const off = Math.max(0, Number(tier.discount_value || 0));
+    return `Potongan ${formatRupiah(off)}/${unitLabel}${minSuffix}`;
+  }
+  if (pType === "BUY_X_GET_Y") {
+    const buyQty = minQty > 0 ? minQty : 1;
+    const bonusQty = Math.max(0, Number(tier.bonus_qty || 0));
+    if (buyQty === 1 && bonusQty === 1) return "Buy 1 Get 1";
+    return `Buy ${formatPosQty(buyQty)} Get ${formatPosQty(bonusQty)} ${unitLabel} Gratis`;
+  }
+  const tierPrice = Math.max(0, Number(tier.unit_price || 0));
+  if (minQty <= 1) {
+    return `Harga Promo ${formatRupiah(tierPrice)}`;
+  }
+  return `Grosir ${formatRupiah(tierPrice)}/${unitLabel} (Min ${formatPosQty(minQty)})`;
+}
+
+function buildPosPromoDetails(basePrice, unitName, rawTiers) {
+  const cleanBase = Number(basePrice) || 0;
+  const cleanUnit = unitName || "Pcs";
+  const now = new Date();
+  const activeTiers = (Array.isArray(rawTiers) ? rawTiers : [])
+    .filter((t) => isPosTierActiveNow(t, now))
+    .sort((a, b) => Number(a.min_qty || 0) - Number(b.min_qty || 0));
+
+  if (activeTiers.length === 0) {
+    return {
+      hasPromo: false,
+      promoType: "none",
+      promoValue: 0,
+      finalPrice: cleanBase,
+      originalPrice: cleanBase,
+      discountAmount: 0,
+      label: "",
+      shortBadge: "",
+      appliesAtQty1: false,
+      minQty: 1,
+      promoUnitPrice: cleanBase,
+      unitName: cleanUnit,
+      tiers: [],
+      source: "pos"
+    };
+  }
+
+  // Utamakan promo yang berlaku di qty 1 (harga terendah); jika tidak ada, ambil min_qty terendah
+  const qty1Tiers = activeTiers.filter((t) => Number(t.min_qty || 0) <= 1);
+  let primary = activeTiers[0];
+  if (qty1Tiers.length > 0) {
+    primary = qty1Tiers[0];
+    let bestEffective = cleanBase;
+    for (const t of qty1Tiers) {
+      const pType = String(t.promo_type || "PRICE_TIER").trim().toUpperCase();
+      let eff = cleanBase;
+      if (pType === "PERCENT_DISCOUNT") {
+        eff = Math.max(0, cleanBase - Math.round((cleanBase * Math.min(100, Math.max(0, Number(t.discount_value || 0)))) / 100));
+      } else if (pType === "FIXED_DISCOUNT") {
+        eff = Math.max(0, cleanBase - Math.min(cleanBase, Math.max(0, Number(t.discount_value || 0))));
+      } else if (pType === "PRICE_TIER") {
+        eff = Math.max(0, Number(t.unit_price || cleanBase));
+      }
+      if (eff < bestEffective || pType === "BUY_X_GET_Y") {
+        if (eff < bestEffective) bestEffective = eff;
+        primary = t;
+      }
+    }
+  }
+
+  const pType = String(primary.promo_type || "PRICE_TIER").trim().toUpperCase();
+  const minQty = Math.max(0, Number(primary.min_qty || 1));
+
+  if (pType === "PERCENT_DISCOUNT") {
+    const pct = Math.min(100, Math.max(0, Number(primary.discount_value || 0)));
+    const discountAmount = Math.round((cleanBase * pct) / 100);
+    const promoUnitPrice = Math.max(0, cleanBase - discountAmount);
+    const appliesAtQty1 = minQty <= 1 && discountAmount > 0;
+    const label = appliesAtQty1
+      ? `Diskon ${pct}%`
+      : `Diskon ${pct}% (Min ${formatPosQty(minQty)} ${cleanUnit})`;
+    return {
+      hasPromo: pct > 0,
+      promoType: "percent",
+      promoValue: pct,
+      finalPrice: appliesAtQty1 ? promoUnitPrice : cleanBase,
+      originalPrice: cleanBase,
+      discountAmount,
+      label,
+      shortBadge: appliesAtQty1 ? `Diskon ${pct}%` : `Diskon ${pct}% Min ${formatPosQty(minQty)}`,
+      appliesAtQty1,
+      minQty: minQty || 1,
+      promoUnitPrice,
+      unitName: cleanUnit,
+      endDate: primary.end_date || "",
+      tiers: activeTiers,
+      source: "pos"
+    };
+  }
+
+  if (pType === "FIXED_DISCOUNT") {
+    const off = Math.max(0, Number(primary.discount_value || 0));
+    const discountAmount = Math.min(cleanBase, off);
+    const promoUnitPrice = Math.max(0, cleanBase - discountAmount);
+    const appliesAtQty1 = minQty <= 1 && discountAmount > 0;
+    const label = appliesAtQty1
+      ? `Hemat ${formatRupiah(discountAmount)}`
+      : `Potongan ${formatRupiah(discountAmount)} (Min ${formatPosQty(minQty)} ${cleanUnit})`;
+    return {
+      hasPromo: discountAmount > 0,
+      promoType: "nominal",
+      promoValue: discountAmount,
+      finalPrice: appliesAtQty1 ? promoUnitPrice : cleanBase,
+      originalPrice: cleanBase,
+      discountAmount,
+      label,
+      shortBadge: appliesAtQty1
+        ? `Hemat ${formatRupiah(discountAmount)}`
+        : `Potongan ${formatRupiah(discountAmount)} Min ${formatPosQty(minQty)}`,
+      appliesAtQty1,
+      minQty: minQty || 1,
+      promoUnitPrice,
+      unitName: cleanUnit,
+      endDate: primary.end_date || "",
+      tiers: activeTiers,
+      source: "pos"
+    };
+  }
+
+  if (pType === "BUY_X_GET_Y") {
+    const buyQty = minQty > 0 ? minQty : 1;
+    const bonusQty = Math.max(0, Number(primary.bonus_qty || 0));
+    const isB1g1 = buyQty === 1 && bonusQty === 1;
+    const label = isB1g1
+      ? "Buy 1 Get 1"
+      : `Buy ${formatPosQty(buyQty)} Get ${formatPosQty(bonusQty)} Gratis`;
+    return {
+      hasPromo: bonusQty > 0,
+      promoType: isB1g1 ? "b1g1" : "buy_x_get_y",
+      promoValue: bonusQty,
+      buyQty,
+      bonusQty,
+      finalPrice: cleanBase,
+      originalPrice: cleanBase,
+      discountAmount: 0,
+      label,
+      shortBadge: isB1g1 ? "Buy 1 Get 1" : `Buy ${formatPosQty(buyQty)} Get ${formatPosQty(bonusQty)}`,
+      appliesAtQty1: buyQty <= 1,
+      minQty: buyQty,
+      promoUnitPrice: cleanBase,
+      unitName: cleanUnit,
+      endDate: primary.end_date || "",
+      tiers: activeTiers,
+      source: "pos"
+    };
+  }
+
+  // Default: PRICE_TIER (Grosir)
+  const tierPrice = Math.max(0, Number(primary.unit_price || 0));
+  const discountAmount = Math.max(0, cleanBase - tierPrice);
+  const appliesAtQty1 = minQty <= 1 && tierPrice > 0 && tierPrice < cleanBase;
+  const label = appliesAtQty1
+    ? `Harga Promo ${formatRupiah(tierPrice)}`
+    : `Grosir ${formatRupiah(tierPrice)} (Min ${formatPosQty(minQty)} ${cleanUnit})`;
+  return {
+    hasPromo: tierPrice > 0 && (tierPrice < cleanBase || minQty > 1),
+    promoType: "wholesale",
+    promoValue: tierPrice,
+    finalPrice: appliesAtQty1 ? tierPrice : cleanBase,
+    originalPrice: cleanBase,
+    discountAmount,
+    label,
+    shortBadge: appliesAtQty1 ? `Promo ${formatRupiah(tierPrice)}` : `Grosir Min ${formatPosQty(minQty)}`,
+    appliesAtQty1,
+    minQty: minQty || 1,
+    promoUnitPrice: tierPrice,
+    unitName: cleanUnit,
+    endDate: primary.end_date || "",
+    tiers: activeTiers,
+    source: "pos"
+  };
+}
+
+function evaluateCatalogItemForQty(item, qty) {
+  const cleanQty = Math.max(0, Number(qty || 0));
+  const baseUnitPrice = Number(item.originalPrice ?? item.price ?? 0);
+  const tiers = Array.isArray(item.posPromoTiers) ? item.posPromoTiers : [];
+  const unitName = item.unit || "Pcs";
+
+  if (tiers.length === 0 || cleanQty <= 0) {
+    const unitPrice = Number(item.price ?? baseUnitPrice);
+    const hasCatalogPromo = Boolean(
+      item.promoDetails && item.promoDetails.hasPromo && item.promoDetails.source !== "pos"
+    );
+    return {
+      unitPrice,
+      originalUnitPrice: baseUnitPrice,
+      subtotal: Math.round(unitPrice * cleanQty),
+      freeQty: hasCatalogPromo && item.promoDetails.promoType === "b1g1" ? cleanQty : 0,
+      appliedLabel: hasCatalogPromo ? item.promoDetails.label : ""
+    };
+  }
+
+  const now = new Date();
+  let matched = null;
+  let highestMin = -1;
+  for (const tier of tiers) {
+    if (!isPosTierActiveNow(tier, now)) continue;
+    const minQ = Number(tier.min_qty || 0);
+    if (minQ > 0 && cleanQty >= minQ && minQ > highestMin) {
+      highestMin = minQ;
+      matched = tier;
+    }
+  }
+
+  if (!matched) {
+    return {
+      unitPrice: baseUnitPrice,
+      originalUnitPrice: baseUnitPrice,
+      subtotal: Math.round(baseUnitPrice * cleanQty),
+      freeQty: 0,
+      appliedLabel: ""
+    };
+  }
+
+  const pType = String(matched.promo_type || "PRICE_TIER").trim().toUpperCase();
+  if (pType === "PRICE_TIER") {
+    const tierPrice = Math.max(0, Number(matched.unit_price || baseUnitPrice));
+    return {
+      unitPrice: tierPrice,
+      originalUnitPrice: baseUnitPrice,
+      subtotal: Math.round(tierPrice * cleanQty),
+      freeQty: 0,
+      appliedLabel: `Grosir ${formatRupiah(tierPrice)}`
+    };
+  }
+  if (pType === "PERCENT_DISCOUNT") {
+    const pct = Math.min(100, Math.max(0, Number(matched.discount_value || 0)));
+    const gross = baseUnitPrice * cleanQty;
+    const off = Math.round((gross * pct) / 100);
+    const subtotal = Math.max(0, Math.round(gross - off));
+    return {
+      unitPrice: cleanQty > 0 ? Math.round(subtotal / cleanQty) : baseUnitPrice,
+      originalUnitPrice: baseUnitPrice,
+      subtotal,
+      freeQty: 0,
+      appliedLabel: `Diskon ${pct}%`
+    };
+  }
+  if (pType === "FIXED_DISCOUNT") {
+    const perUnit = Math.max(0, Number(matched.discount_value || 0));
+    const gross = baseUnitPrice * cleanQty;
+    const off = Math.min(gross, Math.round(perUnit * cleanQty));
+    const subtotal = Math.max(0, Math.round(gross - off));
+    return {
+      unitPrice: Math.max(0, baseUnitPrice - perUnit),
+      originalUnitPrice: baseUnitPrice,
+      subtotal,
+      freeQty: 0,
+      appliedLabel: `Potongan ${formatRupiah(perUnit)}/${unitName}`
+    };
+  }
+  if (pType === "BUY_X_GET_Y") {
+    const buyQty = Number(matched.min_qty || 1) > 0 ? Number(matched.min_qty || 1) : 1;
+    const getQty = Math.max(0, Number(matched.bonus_qty || 0));
+    const freeQty = Math.floor(cleanQty / buyQty) * getQty;
+    return {
+      unitPrice: baseUnitPrice,
+      originalUnitPrice: baseUnitPrice,
+      subtotal: Math.round(baseUnitPrice * cleanQty),
+      freeQty,
+      appliedLabel: freeQty > 0 ? `Buy ${formatPosQty(buyQty)} Get ${formatPosQty(getQty)} (+${formatPosQty(freeQty)} Gratis)` : ""
+    };
+  }
+
+  return {
+    unitPrice: baseUnitPrice,
+    originalUnitPrice: baseUnitPrice,
+    subtotal: Math.round(baseUnitPrice * cleanQty),
+    freeQty: 0,
+    appliedLabel: ""
+  };
+}
+
+function isProductOutOfStock(item) {
+  if (!item) return false;
+  if (typeof item.isOutOfStock === "boolean") return item.isOutOfStock;
+  const s = String(item.stock || item.cleanStock || "").trim().toLowerCase();
+  return s === "habis";
 }
 
 // Data produk katalog Shinemart
@@ -281,27 +783,275 @@ document.addEventListener("DOMContentLoaded", () => {
   fetchDynamicPromotionalSections();
 });
 
-function mapProductWithPromo(p) {
+function mapProductWithPromo(p, posIndex = posLiveIndex) {
   const promoInfo = parsePromo(p.stock);
   const originalPrice = Number(p.price) || 0;
-  const promoDetails = getPromoDetails(originalPrice, promoInfo.promo);
+  const catalogPromoDetails = getPromoDetails(originalPrice, promoInfo.promo);
+  const barcodeClean = String(p.barcode || "").trim();
+  const baseUnit = p.unit || "1 Pcs";
+  const baseStock = promoInfo.cleanStock || "Ready";
 
-  return {
+  const baseMapped = {
     id: p.id,
     name: p.name,
     price: originalPrice,
     category: String(p.category || "sembako").toLowerCase(),
     imageUrl: formatGoogleDriveImageUrl(p.image_url || p.imageUrl || p.image),
-    stock: promoInfo.cleanStock || "Ready",
-    unit: p.unit || "1 Pcs",
+    stock: baseStock,
+    stockQty: null,
+    isOutOfStock: String(baseStock).trim().toLowerCase() === "habis",
+    unit: baseUnit,
+    barcode: barcodeClean,
     rawStock: p.stock,
     promo: promoInfo.promo,
-    promoDetails: promoDetails
+    promoDetails: catalogPromoDetails,
+    posPromoTiers: [],
+    posSynced: false,
+    isPosOnly: false,
+    isPosInactive: false,
+    posSku: "",
+    posBranch: ""
+  };
+
+  if (!posIndex || (!posIndex.byBarcode?.size && !posIndex.bySku?.size)) {
+    return baseMapped;
+  }
+
+  const bcKey = normalizePosKey(barcodeClean);
+  const skuKey = normalizePosKey(p.sku || "");
+  const posMatch =
+    (bcKey && posIndex.byBarcode.get(bcKey)) ||
+    (bcKey && posIndex.bySku.get(bcKey)) ||
+    (skuKey && posIndex.bySku.get(skuKey)) ||
+    null;
+
+  if (!posMatch || !posMatch.product) {
+    return baseMapped;
+  }
+
+  const posProd = posMatch.product;
+  if (posProd.is_active === false) {
+    return {
+      ...baseMapped,
+      isPosInactive: true,
+      posSynced: true,
+      posSku: String(posProd.sku || ""),
+      posBranch: POS_BRANCH_CODE
+    };
+  }
+
+  const posUnit = posMatch.unit || {};
+  const conv = Math.max(0.0001, Number(posUnit.conversion_qty || 1));
+  const rawStockBase = Number(posProd.stock_qty || 0);
+  const rawUnitName = String(posUnit.unit_name || posProd.base_unit_name || "Pcs").trim();
+  const isKg = /^(kg|kilogram|kilo|kgs)$/i.test(rawUnitName);
+  const unitStock = isKg
+    ? Math.max(0, Math.round((rawStockBase / conv) * 100) / 100)
+    : Math.max(0, Math.floor(rawStockBase / conv));
+
+  const livePrice = Number(posUnit.selling_price ?? posProd.base_selling_price ?? originalPrice);
+  const liveStockText = unitStock <= 0 ? "Habis" : `Stok ${formatPosQty(unitStock)}`;
+  const liveUnitLabel = conv > 1 && posUnit.unit_name ? posUnit.unit_name : (p.unit || rawUnitName || "1 Pcs");
+  const posPromoDetails = buildPosPromoDetails(livePrice, rawUnitName, posUnit.price_tiers || []);
+
+  return {
+    ...baseMapped,
+    price: Number.isFinite(livePrice) && livePrice >= 0 ? livePrice : originalPrice,
+    stock: liveStockText,
+    stockQty: unitStock,
+    isOutOfStock: unitStock <= 0,
+    unit: liveUnitLabel,
+    promo: posPromoDetails.hasPromo ? posPromoDetails : null,
+    promoDetails: posPromoDetails,
+    posPromoTiers: posPromoDetails.tiers || [],
+    posSynced: true,
+    isPosInactive: false,
+    posSku: String(posProd.sku || ""),
+    posBranch: POS_BRANCH_CODE
   };
 }
 
+function mapPosOnlyProduct(posProd, fallbackIdx = 0) {
+  const units = Array.isArray(posProd.units) ? posProd.units : [];
+  const baseUnit =
+    units.find((u) => Math.abs(Number(u.conversion_qty || 1) - 1) < 0.0001) ||
+    units[0] || {
+      unit_name: posProd.base_unit_name || "Pcs",
+      barcode: posProd.base_barcode || "",
+      conversion_qty: 1,
+      selling_price: posProd.base_selling_price || 0,
+      price_tiers: []
+    };
+
+  const rawKey = String(posProd.sku || posProd.base_barcode || fallbackIdx)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-");
+  const safeId = `pos-${rawKey || fallbackIdx}`;
+
+  const rawUnitName = String(baseUnit.unit_name || posProd.base_unit_name || "Pcs").trim();
+  const conv = Math.max(0.0001, Number(baseUnit.conversion_qty || 1));
+  const rawStockBase = Number(posProd.stock_qty || 0);
+  const isKg = /^(kg|kilogram|kilo|kgs)$/i.test(rawUnitName);
+  const unitStock = isKg
+    ? Math.max(0, Math.round((rawStockBase / conv) * 100) / 100)
+    : Math.max(0, Math.floor(rawStockBase / conv));
+
+  const livePrice = Math.max(0, Number(baseUnit.selling_price ?? posProd.base_selling_price ?? 0));
+  const liveStockText = unitStock <= 0 ? "Habis" : `Stok ${formatPosQty(unitStock)}`;
+  const barcodeClean = String(posProd.base_barcode || baseUnit.barcode || posProd.sku || "").trim();
+  const posPromoDetails = buildPosPromoDetails(livePrice, rawUnitName, baseUnit.price_tiers || []);
+
+  return {
+    id: safeId,
+    name: String(posProd.product_name || posProd.sku || "Produk Baru"),
+    price: Number.isFinite(livePrice) ? livePrice : 0,
+    category: String(posProd.category_name || "sembako").trim().toLowerCase(),
+    imageUrl: formatGoogleDriveImageUrl(""),
+    stock: liveStockText,
+    stockQty: unitStock,
+    isOutOfStock: unitStock <= 0,
+    unit: rawUnitName || "1 Pcs",
+    barcode: barcodeClean,
+    rawStock: liveStockText,
+    promo: posPromoDetails.hasPromo ? posPromoDetails : null,
+    promoDetails: posPromoDetails,
+    posPromoTiers: posPromoDetails.tiers || [],
+    posSynced: true,
+    isPosOnly: true,
+    isPosInactive: false,
+    posSku: String(posProd.sku || ""),
+    posBranch: POS_BRANCH_CODE
+  };
+}
+
+function buildMergedCatalogList(rawCatalogRows, posIndex) {
+  const safeCatalog = Array.isArray(rawCatalogRows) ? rawCatalogRows : [];
+  const merged = [];
+  const matchedKeys = new Set();
+
+  const markPosProductMatched = (posProd) => {
+    if (!posProd) return;
+    const skuK = normalizePosKey(posProd.sku);
+    const baseBcK = normalizePosKey(posProd.base_barcode);
+    if (skuK) matchedKeys.add(skuK);
+    if (baseBcK) matchedKeys.add(baseBcK);
+    if (Array.isArray(posProd.units)) {
+      for (const u of posProd.units) {
+        const uBcK = normalizePosKey(u.barcode);
+        if (uBcK) matchedKeys.add(uBcK);
+      }
+    }
+  };
+
+  for (const rawItem of safeCatalog) {
+    const mapped = mapProductWithPromo(rawItem, posIndex);
+
+    if (mapped.posSynced) {
+      const bcK = normalizePosKey(mapped.barcode);
+      const skuK = normalizePosKey(mapped.posSku || rawItem.sku || "");
+      const posHit =
+        (skuK && posIndex?.bySku?.get(skuK)) ||
+        (bcK && posIndex?.byBarcode?.get(bcK)) ||
+        (bcK && posIndex?.bySku?.get(bcK)) ||
+        null;
+      if (posHit?.product) markPosProductMatched(posHit.product);
+      if (bcK) matchedKeys.add(bcK);
+      if (skuK) matchedKeys.add(skuK);
+    }
+
+    // Produk yang dinonaktifkan di Master Produk POS disembunyikan dari katalog web
+    if (mapped.isPosInactive) {
+      continue;
+    }
+
+    merged.push(mapped);
+  }
+
+  // Tambahkan otomatis semua produk AKTIF baru dari POS CAB-01 (termasuk stok 0 sebagai "Habis")
+  const posRows = posIndex?.rows || [];
+  for (let i = 0; i < posRows.length; i += 1) {
+    const posProd = posRows[i];
+    if (!posProd || typeof posProd !== "object") continue;
+    if (posProd.is_active === false) continue;
+
+    const skuK = normalizePosKey(posProd.sku);
+    const baseBcK = normalizePosKey(posProd.base_barcode);
+    const alreadyMatched =
+      (skuK && matchedKeys.has(skuK)) ||
+      (baseBcK && matchedKeys.has(baseBcK)) ||
+      (Array.isArray(posProd.units) &&
+        posProd.units.some((u) => {
+          const uk = normalizePosKey(u.barcode);
+          return uk && matchedKeys.has(uk);
+        }));
+
+    if (alreadyMatched) continue;
+
+    markPosProductMatched(posProd);
+    merged.push(mapPosOnlyProduct(posProd, i));
+  }
+
+  return merged;
+}
+
+function syncCartWithLiveProducts() {
+  if (!Array.isArray(cartItems) || cartItems.length === 0 || !Array.isArray(productsList)) return;
+  const prodMap = new Map(productsList.map((p) => [String(p.id), p]));
+  let changed = false;
+
+  cartItems = cartItems.map((item) => {
+    const live = prodMap.get(String(item.id));
+    if (!live) return item;
+    const evalRes = evaluateCatalogItemForQty(
+      {
+        price: live.price,
+        originalPrice: live.price,
+        unit: live.unit,
+        posPromoTiers: live.posPromoTiers || [],
+        promoDetails: live.promoDetails || null
+      },
+      item.qty
+    );
+    changed = true;
+    return {
+      ...item,
+      name: live.name,
+      unit: live.unit,
+      originalPrice: live.price,
+      price: evalRes.unitPrice,
+      posPromoTiers: live.posPromoTiers || [],
+      promoDetails: live.promoDetails || null
+    };
+  });
+
+  if (changed) {
+    saveCartToStorage();
+  }
+}
+
+function refreshDynamicPromoSectionsFromLiveProducts() {
+  if (!Array.isArray(dynamicPromoSections) || dynamicPromoSections.length === 0) return;
+  const prodMap = new Map((productsList || []).map((p) => [String(p.id), p]));
+  const inactiveIds = new Set();
+  if (posLiveIndex && Array.isArray(lastRawCatalogRows)) {
+    for (const rawItem of lastRawCatalogRows) {
+      const mapped = mapProductWithPromo(rawItem, posLiveIndex);
+      if (mapped.isPosInactive) inactiveIds.add(String(rawItem.id));
+    }
+  }
+  dynamicPromoSections = dynamicPromoSections.map((sec) => ({
+    ...sec,
+    products: (sec.products || [])
+      .filter((oldItem) => !inactiveIds.has(String(oldItem.id)))
+      .map((oldItem) => prodMap.get(String(oldItem.id)) || oldItem)
+      .filter((it) => !it.isPosInactive)
+  }));
+  renderDynamicPromotionalSections();
+}
+
 // ==============================================================================
-// FETCH KATALOG PRODUK DARI SUPABASE DATABASE
+// FETCH KATALOG PRODUK DARI SUPABASE DATABASE + LIVE FEED POS (CAB-01)
 // ==============================================================================
 async function fetchProductsFromDatabase() {
   const countDisplay = document.getElementById("productCountInfo");
@@ -309,59 +1059,81 @@ async function fetchProductsFromDatabase() {
     countDisplay.innerHTML = `<span class="inline-flex items-center gap-2 text-sky-600 font-medium"><i class="fas fa-spinner fa-spin"></i> Memuat katalog produk dari database Supabase...</span>`;
   }
 
+  // Muat cache feed POS (jika ada) untuk rendering instan tanpa flicker
+  const cachedPosRows = readCachedPosFeed(true);
+  if (cachedPosRows && cachedPosRows.length > 0) {
+    posLiveIndex = buildPosProductIndex(cachedPosRows);
+  }
+
   // Tampilkan data lokal/cache terlebih dahulu jika ada
   const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
   if (cached) {
     try {
       const rawCached = JSON.parse(cached);
-      productsList = Array.isArray(rawCached) ? rawCached.map(mapProductWithPromo) : DEFAULT_PRODUCTS.map(mapProductWithPromo);
+      lastRawCatalogRows = Array.isArray(rawCached) ? rawCached : DEFAULT_PRODUCTS;
+      productsList = buildMergedCatalogList(lastRawCatalogRows, posLiveIndex);
       renderProducts();
       updateCategoryCounts();
     } catch (e) {
-      productsList = DEFAULT_PRODUCTS.map(mapProductWithPromo);
+      lastRawCatalogRows = DEFAULT_PRODUCTS;
+      productsList = buildMergedCatalogList(lastRawCatalogRows, posLiveIndex);
     }
   } else {
-    productsList = DEFAULT_PRODUCTS.map(mapProductWithPromo);
+    lastRawCatalogRows = DEFAULT_PRODUCTS;
+    productsList = buildMergedCatalogList(lastRawCatalogRows, posLiveIndex);
     renderProducts();
     updateCategoryCounts();
   }
 
-  // Ambil langsung dari Supabase (dengan pagination batching agar bisa mengambil lebih dari batas default 1.000 row)
+  // Ambil katalog Supabase + live feed POS CAB-01 secara paralel
   const supabaseClient = getSupabaseClient();
+  const posFeedPromise = fetchPosLiveCatalogFeed(false);
+
   if (supabaseClient) {
     try {
-      let allData = [];
-      let from = 0;
-      const step = 1000;
-      let hasMore = true;
+      const catalogFetchPromise = (async () => {
+        let allData = [];
+        let from = 0;
+        const step = 1000;
+        let hasMore = true;
 
-      while (hasMore) {
-        const { data, error } = await supabaseClient
-          .from("products")
-          .select("*")
-          .order("id", { ascending: true })
-          .range(from, from + step - 1);
+        while (hasMore) {
+          const { data, error } = await supabaseClient
+            .from("products")
+            .select("*")
+            .order("id", { ascending: true })
+            .range(from, from + step - 1);
 
-        if (error) throw error;
+          if (error) throw error;
 
-        if (data && data.length > 0) {
-          allData = allData.concat(data);
-          if (data.length < step) {
-            hasMore = false;
+          if (data && data.length > 0) {
+            allData = allData.concat(data);
+            if (data.length < step) {
+              hasMore = false;
+            } else {
+              from += step;
+            }
           } else {
-            from += step;
+            hasMore = false;
           }
-        } else {
-          hasMore = false;
         }
+        return allData;
+      })();
+
+      const [allData, posRows] = await Promise.all([catalogFetchPromise, posFeedPromise]);
+
+      if (Array.isArray(posRows) && posRows.length > 0) {
+        posLiveIndex = buildPosProductIndex(posRows);
       }
 
       if (allData.length > 0) {
-        productsList = allData.map(mapProductWithPromo);
-
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(productsList));
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(allData));
+        lastRawCatalogRows = allData;
+        productsList = buildMergedCatalogList(lastRawCatalogRows, posLiveIndex);
+        syncCartWithLiveProducts();
         renderProducts();
         updateCategoryCounts();
+        refreshDynamicPromoSectionsFromLiveProducts();
 
         if (countDisplay) {
           countDisplay.textContent = `Menampilkan ${productsList.length} produk pilihan`;
@@ -370,11 +1142,37 @@ async function fetchProductsFromDatabase() {
       }
     } catch (sbError) {
       console.warn("Koneksi Supabase error, menggunakan cache lokal:", sbError);
+      try {
+        const posRows = await posFeedPromise;
+        if (Array.isArray(posRows) && posRows.length > 0) {
+          posLiveIndex = buildPosProductIndex(posRows);
+          productsList = buildMergedCatalogList(lastRawCatalogRows, posLiveIndex);
+          syncCartWithLiveProducts();
+          renderProducts();
+          updateCategoryCounts();
+          refreshDynamicPromoSectionsFromLiveProducts();
+        }
+      } catch {
+        // Abaikan error fallback
+      }
       if (countDisplay) {
         countDisplay.textContent = `Menampilkan ${productsList.length} produk pilihan`;
       }
     }
   } else {
+    try {
+      const posRows = await posFeedPromise;
+      if (Array.isArray(posRows) && posRows.length > 0) {
+        posLiveIndex = buildPosProductIndex(posRows);
+        productsList = buildMergedCatalogList(lastRawCatalogRows, posLiveIndex);
+        syncCartWithLiveProducts();
+        renderProducts();
+        updateCategoryCounts();
+        refreshDynamicPromoSectionsFromLiveProducts();
+      }
+    } catch {
+      // Abaikan error fallback
+    }
     if (countDisplay) {
       countDisplay.textContent = `Menampilkan ${productsList.length} produk pilihan`;
     }
@@ -407,13 +1205,21 @@ function addToCart(productId, qty = 1) {
   const product = productsList.find(p => String(p.id) === String(productId));
   if (!product) return;
 
-  const effectivePrice = product.promoDetails && product.promoDetails.hasPromo
+  if (isProductOutOfStock(product)) {
+    showToast(`Maaf, stok "${product.name}" sedang habis.`, "info");
+    return;
+  }
+
+  const effectivePrice = product.promoDetails && product.promoDetails.hasPromo && product.promoDetails.appliesAtQty1 !== false
     ? product.promoDetails.finalPrice
     : product.price;
 
   const existingIdx = cartItems.findIndex(item => String(item.id) === String(productId));
   if (existingIdx > -1) {
     cartItems[existingIdx].qty += qty;
+    cartItems[existingIdx].originalPrice = product.price;
+    cartItems[existingIdx].posPromoTiers = product.posPromoTiers || [];
+    cartItems[existingIdx].promoDetails = product.promoDetails || null;
   } else {
     cartItems.push({
       id: product.id,
@@ -421,6 +1227,7 @@ function addToCart(productId, qty = 1) {
       price: effectivePrice,
       originalPrice: product.price,
       promoDetails: product.promoDetails || null,
+      posPromoTiers: product.posPromoTiers || [],
       unit: product.unit,
       imageUrl: product.imageUrl || product.image,
       qty: qty
@@ -493,6 +1300,12 @@ function updateCartBadge() {
       floatingBadge.classList.add("hidden");
     }
   }
+
+  // Badge modal koleksi promo
+  const detailBadge = document.getElementById("sectionDetailCartBadge");
+  if (detailBadge) {
+    detailBadge.textContent = totalCount;
+  }
 }
 
 function openCartModal() {
@@ -501,6 +1314,7 @@ function openCartModal() {
   if (modal) {
     modal.classList.remove("hidden");
     modal.classList.add("flex");
+    document.body.classList.add("overflow-hidden");
   }
 }
 
@@ -509,6 +1323,10 @@ function closeCartModal() {
   if (modal) {
     modal.classList.add("hidden");
     modal.classList.remove("flex");
+    const sectionModal = document.getElementById("sectionDetailModal");
+    if (!sectionModal || sectionModal.classList.contains("hidden")) {
+      document.body.classList.remove("overflow-hidden");
+    }
   }
 }
 
@@ -536,19 +1354,31 @@ function renderCartModal() {
   let totalQty = 0;
 
   container.innerHTML = cartItems.map(item => {
-    const subtotal = item.price * item.qty;
+    const evalRes = evaluateCatalogItemForQty(item, item.qty);
+    const subtotal = evalRes.subtotal;
     grandTotal += subtotal;
     totalQty += item.qty;
 
-    const promoBadge = item.promoDetails && item.promoDetails.hasPromo ? `
-      <span class="inline-flex items-center gap-1 text-[9px] font-black px-1.5 py-0.5 rounded bg-pink-100 text-pink-600 border border-pink-200">
-        <i class="fas fa-bolt text-rose-500"></i> ${item.promoDetails.label}
+    const badgeText =
+      evalRes.appliedLabel ||
+      (item.promoDetails && item.promoDetails.hasPromo ? item.promoDetails.label : "");
+    const isAppliedNow = Boolean(evalRes.appliedLabel);
+    const promoBadge = badgeText ? `
+      <span class="inline-flex items-center gap-1 text-[9px] font-black px-1.5 py-0.5 rounded border ${
+        isAppliedNow
+          ? "bg-pink-100 text-pink-700 border-pink-200"
+          : "bg-amber-50 text-amber-700 border-amber-200"
+      }">
+        <i class="fas ${isAppliedNow ? "fa-bolt text-rose-500" : "fa-tag text-amber-500"}"></i> ${badgeText}
       </span>
     ` : "";
 
-    const priceSubtext = item.promoDetails && item.promoDetails.hasPromo && item.originalPrice !== item.price
-      ? `${item.unit || '1 Pcs'} • <span class="line-through text-slate-400">${formatRupiah(item.originalPrice)}</span> <span class="text-rose-600 font-bold">${formatRupiah(item.price)}</span>`
-      : `${item.unit || '1 Pcs'} • ${formatRupiah(item.price)}`;
+    const priceSubtext = evalRes.originalUnitPrice !== evalRes.unitPrice
+      ? `${item.unit || '1 Pcs'} • <span class="line-through text-slate-400">${formatRupiah(evalRes.originalUnitPrice)}</span> <span class="text-rose-600 font-bold">${formatRupiah(evalRes.unitPrice)}</span>`
+      : `${item.unit || '1 Pcs'} • ${formatRupiah(evalRes.unitPrice)}`;
+    const freeNote = evalRes.freeQty > 0
+      ? `<div class="text-[10px] font-extrabold text-purple-700">+ Gratis ${formatPosQty(evalRes.freeQty)} ${item.unit || "Pcs"}</div>`
+      : "";
 
     return `
       <div class="flex items-center justify-between p-3.5 bg-slate-50 hover:bg-sky-50/50 rounded-2xl border border-slate-100 transition-colors">
@@ -560,6 +1390,7 @@ function renderCartModal() {
               ${promoBadge}
             </div>
             <span class="text-[11px] text-slate-400 block">${priceSubtext}</span>
+            ${freeNote}
             <div class="text-xs font-extrabold text-[#0077d6] mt-0.5">${formatRupiah(subtotal)}</div>
           </div>
         </div>
@@ -595,10 +1426,15 @@ function checkoutCartViaWhatsApp() {
   let totalPerkiraan = 0;
 
   cartItems.forEach((item, index) => {
-    const subtotal = item.price * item.qty;
+    const evalRes = evaluateCatalogItemForQty(item, item.qty);
+    const subtotal = evalRes.subtotal;
     totalPerkiraan += subtotal;
-    const promoNote = item.promoDetails && item.promoDetails.hasPromo ? ` [PROMO: ${item.promoDetails.label}]` : "";
-    itemsText += `${index + 1}. ${item.name}${promoNote} - ${item.qty} x ${formatRupiah(item.price)} = ${formatRupiah(subtotal)}\n`;
+    const promoNote = evalRes.appliedLabel
+      ? ` [PROMO: ${evalRes.appliedLabel}]`
+      : item.promoDetails && item.promoDetails.hasPromo
+      ? ` [Info Promo: ${item.promoDetails.label}]`
+      : "";
+    itemsText += `${index + 1}. ${item.name}${promoNote} - ${item.qty} x ${formatRupiah(evalRes.unitPrice)} = ${formatRupiah(subtotal)}\n`;
   });
 
   const fullMessage = 
@@ -618,12 +1454,16 @@ function orderSingleItemWA(productId) {
   const product = productsList.find(p => String(p.id) === String(productId));
   if (!product) return;
 
-  const effectivePrice = product.promoDetails && product.promoDetails.hasPromo
-    ? product.promoDetails.finalPrice
-    : product.price;
+  const hasPromo = Boolean(product.promoDetails && product.promoDetails.hasPromo);
+  const effectivePrice =
+    hasPromo && product.promoDetails.appliesAtQty1 !== false
+      ? product.promoDetails.finalPrice
+      : product.price;
 
-  const promoNote = product.promoDetails && product.promoDetails.hasPromo
-    ? ` [PROMO: ${product.promoDetails.label} - dari ${formatRupiah(product.price)} jadi ${formatRupiah(effectivePrice)}]`
+  const promoNote = hasPromo
+    ? effectivePrice < product.price
+      ? ` [PROMO: ${product.promoDetails.label} - dari ${formatRupiah(product.price)} jadi ${formatRupiah(effectivePrice)}]`
+      : ` [PROMO: ${product.promoDetails.label} - harga satuan ${formatRupiah(product.price)}]`
     : ` - ${formatRupiah(product.price)}`;
 
   const message = 
@@ -679,47 +1519,71 @@ function renderPromoSection() {
 
   promoCarousel.innerHTML = promoProducts.map((product) => {
     const promo = product.promoDetails;
+    const isOutOfStock = isProductOutOfStock(product);
     const imageSrc = formatGoogleDriveImageUrl(product.imageUrl || product.image);
 
-    let ribbonText = promo.label;
+    let ribbonText = promo.shortBadge || promo.label;
     let ribbonIcon = "fa-bolt";
     let ribbonBg = "bg-gradient-to-r from-pink-500 to-rose-600";
 
     if (promo.promoType === "percent") {
-      ribbonText = `Diskon ${promo.promoValue}%`;
+      ribbonText = promo.shortBadge || `Diskon ${promo.promoValue}%`;
       ribbonIcon = "fa-bolt";
       ribbonBg = "bg-gradient-to-r from-pink-500 to-rose-600";
-    } else if (promo.promoType === "b1g1") {
-      ribbonText = "Buy 1 Get 1";
+    } else if (promo.promoType === "b1g1" || promo.promoType === "buy_x_get_y") {
+      ribbonText = promo.shortBadge || promo.label;
       ribbonIcon = "fa-gift";
       ribbonBg = "bg-gradient-to-r from-purple-600 to-pink-600";
     } else if (promo.promoType === "nominal") {
-      ribbonText = `Hemat ${formatRupiah(promo.discountAmount)}`;
+      ribbonText = promo.shortBadge || `Hemat ${formatRupiah(promo.discountAmount)}`;
       ribbonIcon = "fa-tag";
       ribbonBg = "bg-gradient-to-r from-rose-500 to-red-600";
+    } else if (promo.promoType === "wholesale") {
+      ribbonText = promo.shortBadge || "Harga Grosir";
+      ribbonIcon = "fa-boxes";
+      ribbonBg = "bg-gradient-to-r from-amber-500 to-orange-600";
     }
 
     let priceHtml = "";
-    if (promo.promoType === "percent" || promo.promoType === "nominal") {
+    const directDrop = promo.appliesAtQty1 !== false && promo.finalPrice < product.price;
+    if (directDrop) {
       priceHtml = `
         <div class="flex flex-col">
           <span class="text-[9px] sm:text-[11px] text-slate-400 line-through font-semibold leading-tight">${formatRupiah(product.price)}</span>
           <span class="text-xs sm:text-base font-black text-rose-600 leading-tight">${formatRupiah(promo.finalPrice)}</span>
         </div>
       `;
-    } else if (promo.promoType === "b1g1") {
+    } else if (promo.promoType === "wholesale") {
       priceHtml = `
         <div class="flex flex-col">
           <span class="text-xs sm:text-base font-black text-[#0077d6] leading-tight">${formatRupiah(product.price)}</span>
-          <span class="text-[8px] sm:text-[10px] font-extrabold text-purple-700 bg-purple-100 px-1 py-0.5 rounded w-fit mt-0.5">Beli 1 Gratis 1</span>
+          <span class="text-[8px] sm:text-[10px] font-extrabold text-amber-800 bg-amber-100 px-1 py-0.5 rounded w-fit mt-0.5 leading-tight">Grosir ${formatRupiah(promo.promoUnitPrice)} (Min ${formatPosQty(promo.minQty)})</span>
+        </div>
+      `;
+    } else if (promo.promoType === "b1g1" || promo.promoType === "buy_x_get_y") {
+      priceHtml = `
+        <div class="flex flex-col">
+          <span class="text-xs sm:text-base font-black text-[#0077d6] leading-tight">${formatRupiah(product.price)}</span>
+          <span class="text-[8px] sm:text-[10px] font-extrabold text-purple-700 bg-purple-100 px-1 py-0.5 rounded w-fit mt-0.5 leading-tight">${promo.label}</span>
+        </div>
+      `;
+    } else if (promo.promoType === "percent" || promo.promoType === "nominal") {
+      priceHtml = `
+        <div class="flex flex-col">
+          <span class="text-xs sm:text-base font-black text-[#0077d6] leading-tight">${formatRupiah(product.price)}</span>
+          <span class="text-[8px] sm:text-[10px] font-extrabold text-rose-700 bg-rose-100 px-1 py-0.5 rounded w-fit mt-0.5 leading-tight">${promo.label}</span>
         </div>
       `;
     } else {
       priceHtml = `<span class="text-xs sm:text-base font-black text-[#0077d6]">${formatRupiah(product.price)}</span>`;
     }
 
+    const stockBadgeClass = isOutOfStock
+      ? "bg-red-100 text-red-700 font-bold"
+      : "badge-stock";
+
     return `
-      <div class="promo-carousel-card shrink-0 bg-white rounded-2xl shadow-sm border-2 border-pink-300 hover:border-pink-500 hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group">
+      <div class="promo-carousel-card shrink-0 bg-white rounded-2xl shadow-sm border-2 border-pink-300 hover:border-pink-500 hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group ${isOutOfStock ? "opacity-80" : ""}">
         <div class="product-card-body" onclick="openProductPreview('${product.id}')">
           <div class="product-image-wrap relative">
             <div class="absolute top-1.5 left-1.5 z-10 ${ribbonBg} text-white text-[8px] sm:text-[10px] font-black px-1.5 py-0.5 sm:px-2 sm:py-0.5 rounded uppercase shadow-sm flex items-center gap-1">
@@ -732,9 +1596,9 @@ function renderPromoSection() {
           </div>
 
           <div class="p-2 sm:p-3">
-            <div class="flex items-center justify-between text-[9px] sm:text-[10px] text-slate-500 mb-0.5">
-              <span class="capitalize font-bold text-[#0077d6] truncate max-w-[65%]">${product.category}</span>
-              <span class="badge-stock px-1 rounded-full text-[8px] sm:text-[9px] shrink-0">${product.stock || 'Ready'}</span>
+            <div class="flex items-center justify-between text-[9px] sm:text-[10px] text-slate-500 mb-0.5 gap-1">
+              <span class="capitalize font-bold text-[#0077d6] truncate max-w-[60%]">${product.category}</span>
+              <span class="${stockBadgeClass} px-1.5 py-0.5 rounded-full text-[8px] sm:text-[9px] shrink-0">${product.stock || 'Ready'}</span>
             </div>
 
             <h3 class="font-bold text-slate-800 text-[11px] sm:text-xs mb-1 line-clamp-2 leading-tight group-hover:text-pink-600 transition-colors" title="${product.name}">
@@ -750,10 +1614,16 @@ function renderPromoSection() {
         </div>
 
         <div class="p-2 sm:p-3 pt-0 space-y-1">
-          <button onclick="addToCart('${product.id}', 1)" class="w-full py-1.5 px-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 text-white text-[10px] sm:text-xs font-black flex items-center justify-center gap-1 shadow-sm transition active:scale-95">
-            <i class="fas fa-cart-plus text-[10px]"></i>
-            <span>+ Keranjang</span>
-          </button>
+          ${isOutOfStock ? `
+            <button disabled class="w-full py-1.5 px-2 rounded-xl bg-slate-200 text-slate-500 text-[10px] sm:text-xs font-bold flex items-center justify-center gap-1 cursor-not-allowed">
+              <span>Stok Habis</span>
+            </button>
+          ` : `
+            <button onclick="addToCart('${product.id}', 1)" class="w-full py-1.5 px-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 text-white text-[10px] sm:text-xs font-black flex items-center justify-center gap-1 shadow-sm transition active:scale-95">
+              <i class="fas fa-cart-plus text-[10px]"></i>
+              <span>+ Keranjang</span>
+            </button>
+          `}
           <button onclick="orderSingleItemWA('${product.id}')" class="w-full py-1 px-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-[9px] sm:text-[10px] font-bold flex items-center justify-center gap-1 transition">
             <i class="fab fa-whatsapp text-emerald-600 text-xs"></i>
             <span class="truncate">Tanya WA</span>
@@ -788,8 +1658,15 @@ function renderProducts() {
   const activeNorm = normalizeCategoryKey(activeCategory);
 
   // Filter produk:
-  // - Pisahkan produk yang sedang promo dari katalog reguler (kecuali user sengaja mencari kata 'promo' / 'diskon')
-  const isPromoSearch = searchQuery === "promo" || searchQuery === "diskon" || searchQuery === "b1g1";
+  // - Pisahkan produk yang sedang promo dari katalog reguler (kecuali user sengaja mencari kata 'promo' / 'diskon' / 'grosir' / dll.)
+  const isPromoSearch =
+    searchQuery === "promo" ||
+    searchQuery === "diskon" ||
+    searchQuery === "b1g1" ||
+    searchQuery === "grosir" ||
+    searchQuery === "buy" ||
+    searchQuery === "gratis" ||
+    searchQuery === "hemat";
 
   let filtered = productsList.filter((item) => {
     const itemNorm = normalizeCategoryKey(item.category);
@@ -802,7 +1679,8 @@ function renderProducts() {
     // Katalog reguler hanya menampilkan produk non-promo agar terpisah jelas dari carousel promo di atas
     const isRegularItem = !(item.promoDetails && item.promoDetails.hasPromo);
     const matchesSearch = item.name.toLowerCase().includes(searchQuery) ||
-      item.category.toLowerCase().includes(searchQuery);
+      item.category.toLowerCase().includes(searchQuery) ||
+      (item.barcode && item.barcode.toLowerCase().includes(searchQuery));
 
     return matchesCategory && matchesSearch && isRegularItem;
   });
@@ -840,13 +1718,44 @@ function renderProducts() {
   }
 
   container.innerHTML = paginatedProducts.map((product) => {
+    const isOutOfStock = isProductOutOfStock(product);
     const formattedPrice = formatRupiah(product.price);
     const imageSrc = formatGoogleDriveImageUrl(product.imageUrl || product.image);
+    const promo = product.promoDetails;
+    const hasPromo = Boolean(promo && promo.hasPromo);
+    const stockBadgeClass = isOutOfStock
+      ? "bg-red-100 text-red-700 font-bold"
+      : "badge-stock";
+
+    const promoRibbonHtml = hasPromo
+      ? `<span class="absolute top-2 left-2 z-10 ${
+          promo.promoType === "wholesale"
+            ? "bg-amber-500"
+            : promo.promoType === "b1g1" || promo.promoType === "buy_x_get_y"
+            ? "bg-purple-600"
+            : "bg-rose-600"
+        } text-white text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded uppercase shadow-sm">${
+          promo.shortBadge || promo.label
+        }</span>`
+      : "";
+
+    const priceBlockHtml = hasPromo
+      ? promo.appliesAtQty1 !== false && promo.finalPrice < product.price
+        ? `<div class="flex flex-col">
+             <span class="text-[10px] text-slate-400 line-through">${formattedPrice}</span>
+             <span class="text-sm sm:text-xl font-extrabold text-rose-600">${formatRupiah(promo.finalPrice)}</span>
+           </div>`
+        : `<div class="flex flex-col">
+             <span class="text-sm sm:text-xl font-extrabold text-[#0077d6]">${formattedPrice}</span>
+             <span class="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded w-fit mt-0.5">${promo.label}</span>
+           </div>`
+      : `<span class="text-sm sm:text-xl font-extrabold text-[#0077d6]">${formattedPrice}</span>`;
 
     return `
-      <div class="product-card rounded-2xl shadow-sm overflow-hidden flex flex-col justify-between group bg-white">
+      <div class="product-card rounded-2xl shadow-sm overflow-hidden flex flex-col justify-between group bg-white ${isOutOfStock ? "opacity-80" : ""}">
         <div class="product-card-body" onclick="openProductPreview('${product.id}')">
-          <div class="product-image-wrap">
+          <div class="product-image-wrap relative">
+            ${promoRibbonHtml}
             <img src="${imageSrc}" alt="${product.name}" loading="lazy" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=500';">
             <span class="absolute top-2 right-2 bg-[#38b6ff] text-white text-[9px] sm:text-[10px] font-extrabold px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md uppercase shadow-sm">
               ${product.category}
@@ -855,8 +1764,8 @@ function renderProducts() {
 
           <div class="p-2.5 sm:p-4">
             <div class="flex items-center justify-between text-[10px] sm:text-xs text-slate-500 mb-1 gap-1">
-              <span class="capitalize font-bold text-[#0077d6] bg-[#e8f7ff] px-1.5 py-0.5 rounded text-[10px] sm:text-xs truncate max-w-[65%]">${product.category}</span>
-              <span class="badge-stock px-1.5 py-0.5 rounded-full text-[9px] sm:text-[11px] shrink-0">${product.stock || 'Ready'}</span>
+              <span class="capitalize font-bold text-[#0077d6] bg-[#e8f7ff] px-1.5 py-0.5 rounded text-[10px] sm:text-xs truncate max-w-[60%]">${product.category}</span>
+              <span class="${stockBadgeClass} px-1.5 py-0.5 rounded-full text-[9px] sm:text-[11px] shrink-0">${product.stock || 'Ready'}</span>
             </div>
 
             <h3 class="font-bold text-slate-800 text-xs sm:text-base mb-1 group-hover:text-[#38b6ff] transition-colors line-clamp-2 leading-snug sm:leading-normal" title="${product.name}">
@@ -866,16 +1775,22 @@ function renderProducts() {
             <p class="text-[10px] sm:text-xs text-slate-400 mb-1.5 sm:mb-2 truncate">${product.unit || '1 Pcs'}</p>
 
             <div class="mb-2 sm:mb-4">
-              <span class="text-sm sm:text-xl font-extrabold text-[#0077d6]">${formattedPrice}</span>
+              ${priceBlockHtml}
             </div>
           </div>
         </div>
 
         <div class="p-2.5 sm:p-4 pt-0 space-y-1.5 sm:space-y-2">
-          <button onclick="addToCart('${product.id}', 1)" class="w-full py-1.5 sm:py-2.5 px-2 sm:px-3 rounded-xl bg-gradient-to-r from-[#ff66c4] to-[#e043a5] hover:from-[#e043a5] text-white text-[11px] sm:text-sm font-extrabold flex items-center justify-center gap-1.5 sm:gap-2 shadow-sm transition">
-            <i class="fas fa-cart-plus text-xs sm:text-base"></i>
-            <span>+ Keranjang</span>
-          </button>
+          ${isOutOfStock ? `
+            <button disabled class="w-full py-1.5 sm:py-2.5 px-2 sm:px-3 rounded-xl bg-slate-200 text-slate-500 text-[11px] sm:text-sm font-bold flex items-center justify-center gap-1.5 cursor-not-allowed">
+              <span>Stok Habis</span>
+            </button>
+          ` : `
+            <button onclick="addToCart('${product.id}', 1)" class="w-full py-1.5 sm:py-2.5 px-2 sm:px-3 rounded-xl bg-gradient-to-r from-[#ff66c4] to-[#e043a5] hover:from-[#e043a5] text-white text-[11px] sm:text-sm font-extrabold flex items-center justify-center gap-1.5 sm:gap-2 shadow-sm transition">
+              <i class="fas fa-cart-plus text-xs sm:text-base"></i>
+              <span>+ Keranjang</span>
+            </button>
+          `}
           
           <button onclick="orderSingleItemWA('${product.id}')" class="w-full py-1 sm:py-2 px-2 sm:px-3 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-[10px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 transition">
             <i class="fab fa-whatsapp text-emerald-600 text-xs sm:text-sm"></i>
@@ -1029,14 +1944,198 @@ function updateCategoryCounts() {
   });
 }
 
+// ==============================================================================
+// 5 SARAN PENCARIAN PRODUK OTOMATIS (AUTOCOMPLETE SUGGESTIONS WEB)
+// ==============================================================================
+function updateWebSearchSuggestions(rawQuery) {
+  const dropdown = document.getElementById("searchSuggestionsDropdown");
+  const list = document.getElementById("searchSuggestionsList");
+  const count = document.getElementById("searchSuggestionsCount");
+  const footer = document.getElementById("searchSuggestionsFooter");
+  const footerText = document.getElementById("searchSuggestionsFooterText");
+  if (!dropdown || !list) return;
+
+  const q = (rawQuery || "").trim().toLowerCase();
+  if (q.length === 0) {
+    dropdown.classList.add("hidden");
+    return;
+  }
+
+  // Filter produk yang namanya mengandung kata kunci atau kategorinya cocok
+  const matches = (productsList || []).filter((p) => {
+    const name = (p.name || "").toLowerCase();
+    const cat = (p.category || "").toLowerCase();
+    return name.includes(q) || cat.includes(q);
+  });
+
+  const top5 = matches.slice(0, 5);
+
+  if (top5.length === 0) {
+    list.innerHTML = `
+      <div class="p-4 text-center text-xs text-slate-400">
+        <i class="fas fa-search-minus mr-1.5 text-slate-300 text-sm"></i>
+        Tidak ada saran produk untuk "<strong class="text-slate-600">${q.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</strong>"
+      </div>
+    `;
+    if (count) count.textContent = "0 produk";
+    if (footer) footer.classList.add("hidden");
+    dropdown.classList.remove("hidden");
+    return;
+  }
+
+  if (count) count.textContent = `${matches.length > 5 ? '5 dari ' + matches.length : matches.length} produk`;
+  if (footer) footer.classList.remove("hidden");
+  if (footerText) footerText.textContent = `Lihat semua ${matches.length} hasil untuk "${q}"`;
+
+  list.innerHTML = top5.map((product) => {
+    const effectivePrice = product.promoDetails && product.promoDetails.hasPromo
+      ? product.promoDetails.finalPrice
+      : product.price;
+    const formattedPrice = formatRupiah(effectivePrice);
+    const imageSrc = formatGoogleDriveImageUrl(product.imageUrl || product.image);
+    const hasPromo = product.promoDetails && product.promoDetails.hasPromo;
+
+    // Highlight teks pencarian
+    const escapedQuery = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(`(${escapedQuery})`, "gi");
+    const highlightedName = (product.name || "").replace(
+      regex,
+      '<span class="text-[#0077d6] font-black underline decoration-sky-300">$1</span>'
+    );
+
+    return `
+      <div class="suggestion-item p-3 hover:bg-sky-50/70 transition flex items-center justify-between gap-3 cursor-pointer group"
+           onclick="selectWebSearchSuggestion('${product.id}')">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+            <img src="${imageSrc}" alt="${product.name}" class="w-full h-full object-contain"
+                 onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=100';">
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 mb-0.5">
+              <span class="text-[10px] font-bold text-[#0077d6] bg-[#e8f7ff] px-1.5 py-0.2 rounded">${product.category}</span>
+              ${hasPromo ? `<span class="text-[9px] font-black text-rose-600 bg-rose-50 border border-rose-200 px-1.5 py-0.2 rounded-full">PROMO</span>` : ""}
+            </div>
+            <h4 class="text-xs sm:text-sm font-bold text-slate-800 group-hover:text-[#0077d6] transition-colors truncate">
+              ${highlightedName}
+            </h4>
+            <p class="text-xs font-black text-[#0077d6] mt-0.5">${formattedPrice}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="event.stopPropagation(); addToCart('${product.id}', 1); showToast('Produk ditambahkan ke keranjang!', 'success');"
+            class="px-2.5 py-1.5 bg-gradient-to-r from-[#ff66c4] to-[#e043a5] text-white rounded-lg text-xs font-extrabold shadow-xs hover:opacity-90 transition flex items-center gap-1">
+            <i class="fas fa-cart-plus text-[10px]"></i>
+            <span class="hidden sm:inline">+ Beli</span>
+          </button>
+          <i class="fas fa-chevron-right text-slate-300 group-hover:text-[#0077d6] text-xs transition"></i>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  dropdown.classList.remove("hidden");
+}
+
+function selectWebSearchSuggestion(productId) {
+  const dropdown = document.getElementById("searchSuggestionsDropdown");
+  const searchInput = document.getElementById("searchInput");
+  if (dropdown) dropdown.classList.add("hidden");
+
+  const product = (productsList || []).find((p) => String(p.id) === String(productId));
+  if (product && searchInput) {
+    searchInput.value = product.name;
+    searchQuery = product.name.toLowerCase().trim();
+  }
+  openProductPreview(productId);
+}
+
+function handleSelectAllSearchResults() {
+  const dropdown = document.getElementById("searchSuggestionsDropdown");
+  const searchInput = document.getElementById("searchInput");
+  if (dropdown) dropdown.classList.add("hidden");
+  if (searchInput) {
+    searchQuery = searchInput.value.toLowerCase().trim();
+    searchInput.blur();
+  }
+  currentPage = 1;
+  renderProducts();
+  scrollToCatalogSection();
+}
+
 function setupEventListeners() {
   const searchInput = document.getElementById("searchInput");
+  let searchScrollTimeout = null;
+
   if (searchInput) {
     searchInput.addEventListener("input", (e) => {
       searchQuery = e.target.value.toLowerCase().trim();
       currentPage = 1;
       renderProducts();
+
+      // Perbarui 5 saran pencarian produk instan
+      updateWebSearchSuggestions(e.target.value);
+
+      // Saat melakukan pencarian produk, langsung slide halus ke bagian katalog
+      if (searchQuery.length > 0) {
+        clearTimeout(searchScrollTimeout);
+        if (!e.isTrusted) {
+          // Klik filter cepat (Minyak 2L, Beras, dll) -> langsung slide seketika
+          scrollToCatalogSection();
+        } else {
+          // Diketik langsung oleh pengguna -> jeda 150ms agar animasi slide mulus saat mengetik
+          searchScrollTimeout = setTimeout(() => {
+            scrollToCatalogSection();
+          }, 150);
+        }
+      }
     });
+
+    searchInput.addEventListener("focus", (e) => {
+      if (e.target.value.trim().length > 0) {
+        updateWebSearchSuggestions(e.target.value);
+      }
+    });
+
+    // Menangani tombol Enter: langsung slide seketika ke katalog dan sembunyikan keyboard di mobile
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const dropdown = document.getElementById("searchSuggestionsDropdown");
+        if (dropdown) dropdown.classList.add("hidden");
+        clearTimeout(searchScrollTimeout);
+        scrollToCatalogSection();
+        if (searchQuery.length > 0) {
+          searchInput.blur();
+        }
+      } else if (e.key === "Escape") {
+        const dropdown = document.getElementById("searchSuggestionsDropdown");
+        if (dropdown) dropdown.classList.add("hidden");
+      }
+    });
+
+    // Tutup dropdown saran saat klik di luar kotak pencarian
+    document.addEventListener("click", (e) => {
+      const dropdown = document.getElementById("searchSuggestionsDropdown");
+      if (dropdown && !dropdown.classList.contains("hidden")) {
+        if (!dropdown.contains(e.target) && e.target !== searchInput) {
+          dropdown.classList.add("hidden");
+        }
+      }
+    });
+
+    // Klik ikon kaca pembesar (search icon) untuk langsung slide ke katalog
+    const searchIcon = searchInput.parentElement ? searchInput.parentElement.querySelector(".fa-search") : null;
+    if (searchIcon) {
+      searchIcon.style.cursor = "pointer";
+      searchIcon.addEventListener("click", () => {
+        if (searchQuery.length > 0) {
+          scrollToCatalogSection();
+        } else {
+          searchInput.focus();
+        }
+      });
+    }
   }
 
   const categoryBtns = document.querySelectorAll(".category-tab-btn");
@@ -1047,8 +2146,52 @@ function setupEventListeners() {
       activeCategory = btn.getAttribute("data-category");
       currentPage = 1;
       renderProducts();
+      
+      // Scroll otomatis dan mulus ke bagian katalog produk
+      scrollToCatalogSection();
     });
   });
+}
+
+/**
+ * Scroll otomatis & halus ke seksi katalog produk
+ */
+function scrollToCatalogSection() {
+  const catalogSection = document.getElementById("katalog");
+  if (!catalogSection) return;
+
+  // Hitung kompensasi tinggi sticky header & sticky search bar secara dinamis
+  const header = document.querySelector("header");
+  const searchSection = document.getElementById("searchSection") || document.querySelector("section.sticky");
+
+  const headerHeight = header ? header.getBoundingClientRect().height : 80;
+  const searchHeight = searchSection ? searchSection.getBoundingClientRect().height : 90;
+  const totalOffset = headerHeight + searchHeight + 16; // Margin 16px agar rapi di bawah search bar
+
+  const currentScrollY = window.scrollY || window.pageYOffset || 0;
+  const elementPosition = catalogSection.getBoundingClientRect().top;
+  const offsetPosition = Math.max(0, elementPosition + currentScrollY - totalOffset);
+
+  window.scrollTo({
+    top: offsetPosition,
+    behavior: "smooth"
+  });
+}
+
+function selectCategory(categoryName) {
+  const categoryBtns = document.querySelectorAll(".category-tab-btn");
+  categoryBtns.forEach((btn) => {
+    if (btn.getAttribute("data-category") === categoryName) {
+      btn.classList.add("active");
+    } else {
+      btn.classList.remove("active");
+    }
+  });
+
+  activeCategory = categoryName;
+  currentPage = 1;
+  renderProducts();
+  scrollToCatalogSection();
 }
 
 // ==============================================================================
@@ -1121,8 +2264,8 @@ function renderBannerSlider() {
             <i class="fas fa-arrow-right text-[#ff66c4]"></i>
           </a>
         </div>
-        <div class="hidden md:block w-64 h-48 rounded-xl overflow-hidden shadow-2xl border-2 border-white/30 transform rotate-2">
-          <img src="${imgSrc}" alt="${banner.title}" class="w-full h-full object-cover" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
+        <div class="w-24 h-24 sm:w-36 sm:h-36 md:w-64 md:h-48 rounded-xl overflow-hidden shadow-2xl border-2 border-white/30 shrink-0 transform md:rotate-2 ml-2">
+          <img src="${imgSrc}" alt="${banner.title}" class="w-full h-full object-cover" onerror="if(this.dataset.errored) return; this.dataset.errored='1'; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
         </div>
       </div>
     `;
@@ -1179,6 +2322,7 @@ function openProductPreview(productId) {
 
   const isPromo = product.promoDetails && product.promoDetails.hasPromo;
   const promo = product.promoDetails;
+  const isOutOfStock = isProductOutOfStock(product);
   const imageSrc = formatGoogleDriveImageUrl(product.imageUrl || product.image);
 
   // Populate modal content
@@ -1186,43 +2330,93 @@ function openProductPreview(productId) {
   document.getElementById("previewImage").alt = product.name;
   document.getElementById("previewName").textContent = product.name;
   document.getElementById("previewCategory").textContent = product.category;
-  document.getElementById("previewStock").textContent = product.stock || "Ready";
+  const stockEl = document.getElementById("previewStock");
+  if (stockEl) {
+    stockEl.textContent = product.stock || "Ready";
+    stockEl.className = isOutOfStock
+      ? "px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700"
+      : "badge-stock px-2.5 py-0.5 rounded-full text-xs font-bold";
+  }
   document.getElementById("previewUnit").textContent = product.unit || "1 Pcs";
 
   const priceEl = document.getElementById("previewPrice");
   if (priceEl) {
-    if (isPromo && promo.promoType === "percent") {
-      priceEl.innerHTML = `
-        <div class="flex items-baseline gap-2 flex-wrap">
-          <span class="text-2xl font-black text-rose-600">${formatRupiah(promo.finalPrice)}</span>
-          <span class="text-sm text-slate-400 line-through font-semibold">${formatRupiah(product.price)}</span>
-          <span class="text-xs font-extrabold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-md uppercase">Diskon ${promo.promoValue}%</span>
-        </div>
-      `;
-    } else if (isPromo && promo.promoType === "nominal") {
-      priceEl.innerHTML = `
+    const directDrop = isPromo && promo.appliesAtQty1 !== false && promo.finalPrice < product.price;
+    let html = "";
+
+    if (directDrop) {
+      html = `
         <div class="flex items-baseline gap-2 flex-wrap">
           <span class="text-2xl font-black text-rose-600">${formatRupiah(promo.finalPrice)}</span>
           <span class="text-sm text-slate-400 line-through font-semibold">${formatRupiah(product.price)}</span>
           <span class="text-xs font-extrabold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-md uppercase">${promo.label}</span>
         </div>
       `;
-    } else if (isPromo && promo.promoType === "b1g1") {
-      priceEl.innerHTML = `
+    } else if (isPromo && (promo.promoType === "b1g1" || promo.promoType === "buy_x_get_y")) {
+      html = `
         <div class="flex items-baseline gap-2 flex-wrap">
           <span class="text-2xl font-black text-[#0077d6]">${formatRupiah(product.price)}</span>
-          <span class="text-xs font-extrabold bg-purple-100 text-purple-700 px-2 py-0.5 rounded-md uppercase">Buy 1 Get 1 Free</span>
+          <span class="text-xs font-extrabold bg-purple-100 text-purple-700 px-2 py-0.5 rounded-md uppercase">${promo.label}</span>
+        </div>
+      `;
+    } else if (isPromo && promo.promoType === "wholesale") {
+      html = `
+        <div class="flex items-baseline gap-2 flex-wrap">
+          <span class="text-2xl font-black text-[#0077d6]">${formatRupiah(product.price)}</span>
+          <span class="text-xs font-extrabold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-md uppercase">${promo.label}</span>
+        </div>
+      `;
+    } else if (isPromo) {
+      html = `
+        <div class="flex items-baseline gap-2 flex-wrap">
+          <span class="text-2xl font-black text-[#0077d6]">${formatRupiah(product.price)}</span>
+          <span class="text-xs font-extrabold bg-rose-100 text-rose-700 px-2 py-0.5 rounded-md uppercase">${promo.label}</span>
         </div>
       `;
     } else {
-      priceEl.textContent = formatRupiah(product.price);
+      html = `<span class="text-2xl font-black text-[#0077d6]">${formatRupiah(product.price)}</span>`;
     }
+
+    // Tampilkan daftar lengkap semua aturan promo aktif dari POS (Grosir bertingkat, Diskon %, Potongan Rp, Buy X Get Y)
+    const tiers = Array.isArray(product.posPromoTiers) ? product.posPromoTiers : [];
+    if (tiers.length > 0) {
+      const unitLabel = (promo && promo.unitName) || product.unit || "Pcs";
+      html += `
+        <div class="mt-2 space-y-1">
+          <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Promo Aktif (POS):</div>
+          ${tiers.map((t) => {
+            const desc = describePosPromoTier(t, unitLabel);
+            const endText = formatPosPromoEndDate(t.end_date);
+            return `
+              <div class="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 flex items-center justify-between gap-2 flex-wrap">
+                <span><i class="fas fa-tag text-emerald-600 mr-1"></i>${desc}</span>
+                ${endText ? `<span class="text-[10px] text-emerald-700 font-medium">s/d ${endText}</span>` : ""}
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    priceEl.innerHTML = html;
   }
 
   // Set button actions
-  document.getElementById("previewAddCartBtn").onclick = () => {
-    addToCart(product.id, 1);
-  };
+  const addBtn = document.getElementById("previewAddCartBtn");
+  if (addBtn) {
+    addBtn.disabled = isOutOfStock;
+    if (isOutOfStock) {
+      addBtn.className = "w-full py-3 px-4 rounded-xl bg-slate-200 text-slate-500 text-sm font-bold flex items-center justify-center gap-2 cursor-not-allowed";
+      addBtn.innerHTML = `<span>Stok Habis</span>`;
+      addBtn.onclick = null;
+    } else {
+      addBtn.className = "w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#ff66c4] to-[#e043a5] hover:from-[#e043a5] text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition";
+      addBtn.innerHTML = `<i class="fas fa-cart-plus"></i><span>+ Tambah ke Keranjang</span>`;
+      addBtn.onclick = () => {
+        addToCart(product.id, 1);
+      };
+    }
+  }
   document.getElementById("previewWaBtn").onclick = () => {
     orderSingleItemWA(product.id);
   };
@@ -1232,6 +2426,7 @@ function openProductPreview(productId) {
   if (modal) {
     modal.classList.remove("hidden");
     modal.classList.add("flex");
+    document.body.classList.add("overflow-hidden");
   }
 }
 
@@ -1240,12 +2435,16 @@ function closeProductPreview() {
   if (modal) {
     modal.classList.add("hidden");
     modal.classList.remove("flex");
+    const sectionModal = document.getElementById("sectionDetailModal");
+    if (!sectionModal || sectionModal.classList.contains("hidden")) {
+      document.body.classList.remove("overflow-hidden");
+    }
   }
 }
 
 function showToast(message, type = "success") {
   const toast = document.createElement("div");
-  toast.className = `fixed bottom-6 right-6 z-50 px-5 py-3 rounded-2xl text-white font-bold text-xs md:text-sm shadow-2xl transition-all duration-300 transform translate-y-4 opacity-0 flex items-center gap-2 ${
+  toast.className = `toast-notification fixed bottom-6 right-6 z-[90] px-5 py-3 rounded-2xl text-white font-bold text-xs md:text-sm shadow-2xl transition-all duration-300 transform translate-y-4 opacity-0 flex items-center gap-2 ${
     type === 'success' ? 'bg-gradient-to-r from-[#38b6ff] to-[#0099ff]' : 'bg-slate-800'
   }`;
   
@@ -1299,38 +2498,181 @@ async function fetchDynamicPromotionalSections() {
       return;
     }
 
-    // 2. Ambil semua item produk relasi
+    // 2. Ambil data relasi items secara aman tanpa bergantung pada foreign-key cache PostgREST
     const sectionIds = sections.map((s) => s.id);
-    const { data: items, error: itemError } = await supabaseClient
-      .from("promotional_section_items")
-      .select("*, products(*)")
-      .in("section_id", sectionIds)
-      .order("sort_order", { ascending: true });
+    let items = [];
+    try {
+      const { data: rawItems, error: itemError } = await supabaseClient
+        .from("promotional_section_items")
+        .select("id, section_id, product_id, sort_order")
+        .in("section_id", sectionIds)
+        .order("sort_order", { ascending: true });
 
-    if (itemError) {
-      console.warn("Gagal memuat item seksi promosi:", itemError);
-      return;
+      if (!itemError && rawItems) {
+        items = rawItems;
+      } else if (itemError) {
+        console.warn("Info item seksi promo:", itemError);
+      }
+    } catch (itErr) {
+      console.warn("Gagal load item seksi:", itErr);
+    }
+
+    // Siapkan peta produk dari productsList (sudah ter-merge live dengan POS CAB-01 jika tersedia)
+    const prodMap = new Map((productsList || []).map((p) => [String(p.id), p]));
+    const missingProductIds = items
+      .map((it) => String(it.product_id))
+      .filter((pid) => !prodMap.has(pid));
+
+    if (missingProductIds.length > 0) {
+      try {
+        const { data: dbProds } = await supabaseClient
+          .from("products")
+          .select("*")
+          .in("id", missingProductIds);
+        (dbProds || []).forEach((p) => prodMap.set(String(p.id), mapProductWithPromo(p, posLiveIndex)));
+      } catch (pErr) {
+        console.warn("Gagal mengambil detail produk seksi promo:", pErr);
+      }
     }
 
     // Gabungkan produk ke masing-masing seksi
     const itemsBySection = {};
-    (items || []).forEach((it) => {
+    items.forEach((it) => {
       if (!itemsBySection[it.section_id]) {
         itemsBySection[it.section_id] = [];
       }
-      if (it.products) {
-        itemsBySection[it.section_id].push(mapProductWithPromo(it.products));
+      const p = prodMap.get(String(it.product_id));
+      if (p) {
+        const resolved = p.posSynced !== undefined ? p : mapProductWithPromo(p, posLiveIndex);
+        if (!resolved.isPosInactive) {
+          itemsBySection[it.section_id].push(resolved);
+        }
       }
     });
 
     dynamicPromoSections = sections.map((sec) => ({
       ...sec,
       products: itemsBySection[sec.id] || []
-    })).filter((sec) => sec.products.length > 0);
+    }));
 
     renderDynamicPromotionalSections();
+
+    // Otomatis buka modal seksi promo jika ada hash di URL (misal #promo-uuid)
+    if (window.location.hash.startsWith("#promo-")) {
+      const targetSecId = window.location.hash.replace("#promo-", "").trim();
+      if (targetSecId) {
+        setTimeout(() => {
+          openPromotionalSectionDetail(targetSecId);
+        }, 150);
+      }
+    }
   } catch (err) {
     console.warn("Error fetchDynamicPromotionalSections:", err);
+  }
+}
+
+// ==============================================================================
+// TEMA GRADASI DINAMIS UNTUK SEKSI PROMO (KLIK INDOMARET STYLE)
+// ==============================================================================
+const DYNAMIC_SECTION_THEMES = {
+  sky: {
+    gradient: "linear-gradient(135deg, #dbeafe 0%, #eff6ff 55%, #ffffff 100%)",
+    border: "#bfdbfe",
+    glowColor: "rgba(56, 182, 255, 0.28)",
+    iconBg: "linear-gradient(135deg, #38b6ff, #0077d6)",
+    tagBg: "#dbeafe",
+    tagText: "#1d4ed8"
+  },
+  pink: {
+    gradient: "linear-gradient(135deg, #fce7f3 0%, #fff1f2 55%, #ffffff 100%)",
+    border: "#fbcfe8",
+    glowColor: "rgba(255, 102, 196, 0.28)",
+    iconBg: "linear-gradient(135deg, #ff66c4, #e043a5)",
+    tagBg: "#fce7f3",
+    tagText: "#be185d"
+  },
+  emerald: {
+    gradient: "linear-gradient(135deg, #d1fae5 0%, #ecfdf5 55%, #ffffff 100%)",
+    border: "#a7f3d0",
+    glowColor: "rgba(16, 185, 129, 0.28)",
+    iconBg: "linear-gradient(135deg, #10b981, #059669)",
+    tagBg: "#d1fae5",
+    tagText: "#047857"
+  },
+  orange: {
+    gradient: "linear-gradient(135deg, #ffedd5 0%, #fffbeb 55%, #ffffff 100%)",
+    border: "#fed7aa",
+    glowColor: "rgba(249, 115, 22, 0.28)",
+    iconBg: "linear-gradient(135deg, #f97316, #ea580c)",
+    tagBg: "#ffedd5",
+    tagText: "#c2410c"
+  },
+  purple: {
+    gradient: "linear-gradient(135deg, #ede9fe 0%, #f5f3ff 55%, #ffffff 100%)",
+    border: "#ddd6fe",
+    glowColor: "rgba(139, 92, 246, 0.28)",
+    iconBg: "linear-gradient(135deg, #8b5cf6, #6d28d9)",
+    tagBg: "#ede9fe",
+    tagText: "#6d28d9"
+  }
+};
+
+function hexToRgbaApp(hex, alpha = 1) {
+  if (!hex || typeof hex !== 'string') return `rgba(56, 182, 255, ${alpha})`;
+  let c = hex.replace('#', '');
+  if (c.length === 3) c = c.split('').map(x => x + x).join('');
+  const num = parseInt(c, 16);
+  if (isNaN(num)) return `rgba(56, 182, 255, ${alpha})`;
+  const r = (num >> 16) & 255;
+  const g = (num >> 8) & 255;
+  const b = num & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/**
+ * Ekstraksi warna dominan gambar banner untuk gradasi otomatis
+ */
+function applyBannerColorToSection(cardId, glowId, iconId, imgEl) {
+  if (!imgEl) return;
+  try {
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    canvas.width = 16;
+    canvas.height = 16;
+    ctx.drawImage(imgEl, 0, 0, 16, 16);
+    const data = ctx.getImageData(0, 0, 16, 16).data;
+    let r = 0, g = 0, b = 0, count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 128) continue;
+      const red = data[i];
+      const green = data[i + 1];
+      const blue = data[i + 2];
+      const bright = (red * 299 + green * 587 + blue * 114) / 1000;
+      if (bright > 25 && bright < 235) {
+        r += red; g += green; b += blue; count++;
+      }
+    }
+    if (count > 0) {
+      r = Math.round(r / count);
+      g = Math.round(g / count);
+      b = Math.round(b / count);
+
+      const card = document.getElementById(cardId);
+      const glow = document.getElementById(glowId);
+      const icon = document.getElementById(iconId);
+      if (card) {
+        card.style.background = `linear-gradient(135deg, rgba(${r}, ${g}, ${b}, 0.22) 0%, rgba(${r}, ${g}, ${b}, 0.05) 55%, #ffffff 100%)`;
+        card.style.borderColor = `rgba(${r}, ${g}, ${b}, 0.32)`;
+      }
+      if (glow) {
+        glow.style.background = `rgba(${r}, ${g}, ${b}, 0.35)`;
+      }
+      if (icon) {
+        icon.style.background = `linear-gradient(135deg, rgb(${r}, ${g}, ${b}), rgba(${r}, ${g}, ${b}, 0.8))`;
+      }
+    }
+  } catch (err) {
+    // Graceful fallback jika browser memblokir canvas CORS
   }
 }
 
@@ -1346,11 +2688,42 @@ function renderDynamicPromotionalSections() {
   container.innerHTML = dynamicPromoSections.map((sec, idx) => {
     const bannerImg = formatGoogleDriveImageUrl(sec.banner_image_url);
     const seeAllLink = sec.see_all_url || "#katalog";
-    const carouselId = `sectionCarousel_${sec.id.replace(/[^a-zA-Z0-9]/g, "_")}`;
+    const safeSecId = String(sec.id).replace(/[^a-zA-Z0-9]/g, "_");
+    const carouselId = `sectionCarousel_${safeSecId}`;
+    const sectionCardId = `secCard_${safeSecId}`;
+    const bannerImgId = `bannerImg_${safeSecId}`;
+    const bannerCardId = `bannerCard_${safeSecId}`;
+    const glowId = `glow_${safeSecId}`;
+    const iconId = `icon_${safeSecId}`;
+    const themeKey = sec.bg_color || "auto";
+
+    // Setup warna awal (Sky blue / preset / hex)
+    let initialGradient = "linear-gradient(135deg, #dbeafe 0%, #eff6ff 55%, #ffffff 100%)";
+    let initialBorder = "#bfdbfe";
+    let initialGlow = "rgba(56, 182, 255, 0.28)";
+    let initialIcon = "linear-gradient(135deg, #38b6ff, #0077d6)";
+
+    if (DYNAMIC_SECTION_THEMES[themeKey]) {
+      const conf = DYNAMIC_SECTION_THEMES[themeKey];
+      initialGradient = conf.gradient;
+      initialBorder = conf.border;
+      initialGlow = conf.glowColor;
+      initialIcon = conf.iconBg;
+    } else if (String(themeKey).startsWith("#")) {
+      initialGradient = `linear-gradient(135deg, ${hexToRgbaApp(themeKey, 0.22)} 0%, ${hexToRgbaApp(themeKey, 0.05)} 55%, #ffffff 100%)`;
+      initialBorder = hexToRgbaApp(themeKey, 0.35);
+      initialGlow = hexToRgbaApp(themeKey, 0.32);
+      initialIcon = themeKey;
+    }
 
     const productsHtml = sec.products.map((item) => {
       const imgUrl = formatGoogleDriveImageUrl(item.image_url || item.imageUrl);
-      const isOutOfStock = (item.stock && item.stock.toLowerCase() === 'habis') || (item.cleanStock && item.cleanStock.toLowerCase() === 'habis');
+      const isOutOfStock = (item.stock && String(item.stock).toLowerCase() === 'habis') || (item.cleanStock && String(item.cleanStock).toLowerCase() === 'habis');
+      const promo = item.promoDetails || {};
+      const hasPromo = Boolean(promo.hasPromo || item.hasPromo);
+      const promoType = promo.promoType || item.promoType;
+      const promoValue = promo.promoValue || item.promoValue || 0;
+      const finalPrice = promo.finalPrice || item.finalPrice || item.price;
 
       // Hitung harga normal & promo
       let priceDisplayHtml = `
@@ -1360,35 +2733,69 @@ function renderDynamicPromotionalSections() {
       `;
       let discountBadgeHtml = "";
 
-      if (item.hasPromo) {
-        if (item.promoType === "percent") {
+      if (hasPromo) {
+        const directDrop = promo.appliesAtQty1 !== false && finalPrice < item.price;
+        if (promoType === "percent") {
           discountBadgeHtml = `
             <span class="absolute top-2 left-2 z-10 bg-gradient-to-r from-[#ff66c4] to-[#e043a5] text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
-              <i class="fas fa-bolt text-yellow-200 mr-0.5"></i> ${item.promoValue}% OFF
+              <i class="fas fa-bolt text-yellow-200 mr-0.5"></i> ${promo.shortBadge || `${promoValue}% OFF`}
             </span>
           `;
-          priceDisplayHtml = `
-            <div class="flex flex-col">
-              <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
-              <span class="text-xs sm:text-sm font-black text-pink-600 leading-tight">${formatRupiah(item.finalPrice)}</span>
-            </div>
-          `;
-        } else if (item.promoType === "nominal") {
+          priceDisplayHtml = directDrop
+            ? `
+              <div class="flex flex-col">
+                <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-xs sm:text-sm font-black text-pink-600 leading-tight">${formatRupiah(finalPrice)}</span>
+              </div>
+            `
+            : `
+              <div class="flex flex-col">
+                <span class="text-xs sm:text-sm font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-[9px] font-bold text-rose-600 leading-tight">${promo.label || ""}</span>
+              </div>
+            `;
+        } else if (promoType === "nominal") {
           discountBadgeHtml = `
             <span class="absolute top-2 left-2 z-10 bg-emerald-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
-              HEMAT
+              ${promo.shortBadge || "HEMAT"}
             </span>
           `;
-          priceDisplayHtml = `
-            <div class="flex flex-col">
-              <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
-              <span class="text-xs sm:text-sm font-black text-emerald-600 leading-tight">${formatRupiah(item.finalPrice)}</span>
-            </div>
-          `;
-        } else if (item.promoType === "b1g1") {
+          priceDisplayHtml = directDrop
+            ? `
+              <div class="flex flex-col">
+                <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-xs sm:text-sm font-black text-emerald-600 leading-tight">${formatRupiah(finalPrice)}</span>
+              </div>
+            `
+            : `
+              <div class="flex flex-col">
+                <span class="text-xs sm:text-sm font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-[9px] font-bold text-emerald-700 leading-tight">${promo.label || ""}</span>
+              </div>
+            `;
+        } else if (promoType === "wholesale") {
           discountBadgeHtml = `
             <span class="absolute top-2 left-2 z-10 bg-amber-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
-              <i class="fas fa-gift mr-0.5"></i> BUY 1 GET 1
+              <i class="fas fa-boxes mr-0.5"></i> ${promo.shortBadge || "GROSIR"}
+            </span>
+          `;
+          priceDisplayHtml = directDrop
+            ? `
+              <div class="flex flex-col">
+                <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-xs sm:text-sm font-black text-amber-600 leading-tight">${formatRupiah(finalPrice)}</span>
+              </div>
+            `
+            : `
+              <div class="flex flex-col">
+                <span class="text-xs sm:text-sm font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-[9px] font-bold text-amber-700 leading-tight">Grosir ${formatRupiah(promo.promoUnitPrice || item.price)} (Min ${formatPosQty(promo.minQty || 1)})</span>
+              </div>
+            `;
+        } else if (promoType === "b1g1" || promoType === "buy_x_get_y") {
+          discountBadgeHtml = `
+            <span class="absolute top-2 left-2 z-10 bg-purple-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+              <i class="fas fa-gift mr-0.5"></i> ${(promo.shortBadge || "BUY 1 GET 1").toUpperCase()}
             </span>
           `;
         }
@@ -1436,61 +2843,78 @@ function renderDynamicPromotionalSections() {
 
     return `
       <section class="py-6 px-4 max-w-7xl mx-auto">
-        <div class="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/90 shadow-sm relative overflow-hidden">
+        <div id="${sectionCardId}"
+          class="rounded-3xl p-4 sm:p-6 border shadow-sm relative overflow-hidden transition-all duration-700 backdrop-blur-sm"
+          style="background: ${initialGradient}; border-color: ${initialBorder};">
           
+          <!-- Decorative Ambient Glow Effect -->
+          <div id="${glowId}" class="absolute -top-16 -left-16 w-64 h-64 rounded-full blur-3xl pointer-events-none opacity-40 transition-all duration-700"
+            style="background: ${initialGlow};"></div>
+
           <!-- Header Seksi: Judul & Tombol Lihat Semua -->
-          <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+          <div class="flex items-center justify-between mb-4 pb-3 border-b border-white/60 sm:border-slate-200/50 relative z-10">
             <div class="flex items-center gap-2.5">
-              <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-[#38b6ff] to-[#0077d6] text-white flex items-center justify-center text-sm sm:text-base shadow-sm">
+              <div id="${iconId}" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl text-white flex items-center justify-center text-sm sm:text-base shadow-sm transition-all duration-500"
+                style="background: ${initialIcon};">
                 <i class="fas fa-fire text-amber-300"></i>
               </div>
               <div>
                 <h3 class="text-base sm:text-xl font-black text-slate-900 tracking-tight leading-none">${sec.title}</h3>
-                <span class="text-[10px] sm:text-xs text-slate-400">Koleksi promo pilihan hemat Shinemart</span>
+                <span class="text-[10px] sm:text-xs text-slate-500">Koleksi promo pilihan hemat Shinemart</span>
               </div>
             </div>
 
             <div class="flex items-center gap-2">
-              <a href="${seeAllLink}" class="text-xs sm:text-sm font-extrabold text-[#0077d6] hover:text-[#38b6ff] transition flex items-center gap-1 group">
+              <button onclick="handlePromotionalSectionSeeAll('${sec.id}')" class="text-xs sm:text-sm font-extrabold text-[#0077d6] hover:text-[#38b6ff] transition flex items-center gap-1 group bg-white/70 hover:bg-white px-3 py-1.5 rounded-xl border border-white/60 shadow-xs cursor-pointer">
                 <span>Lihat Semua</span>
                 <i class="fas fa-arrow-right text-[10px] group-hover:translate-x-1 transition-transform"></i>
-              </a>
+              </button>
 
               <!-- Tombol Navigasi Desktop -->
-              <div class="hidden sm:flex items-center gap-1 pl-3 border-l border-slate-200">
-                <button onclick="scrollSectionCarousel('${carouselId}', -1)" class="w-7 h-7 rounded-full bg-slate-50 hover:bg-sky-50 text-slate-600 hover:text-[#0077d6] flex items-center justify-center border border-slate-200 transition active:scale-95">
+              <div class="hidden sm:flex items-center gap-1 pl-2">
+                <button onclick="scrollSectionCarousel('${carouselId}', -1)" class="w-7 h-7 rounded-full bg-white/80 hover:bg-white text-slate-600 hover:text-[#0077d6] flex items-center justify-center border border-white/70 shadow-xs transition active:scale-95">
                   <i class="fas fa-chevron-left text-[10px]"></i>
                 </button>
-                <button onclick="scrollSectionCarousel('${carouselId}', 1)" class="w-7 h-7 rounded-full bg-slate-50 hover:bg-sky-50 text-slate-600 hover:text-[#0077d6] flex items-center justify-center border border-slate-200 transition active:scale-95">
+                <button onclick="scrollSectionCarousel('${carouselId}', 1)" class="w-7 h-7 rounded-full bg-white/80 hover:bg-white text-slate-600 hover:text-[#0077d6] flex items-center justify-center border border-white/70 shadow-xs transition active:scale-95">
                   <i class="fas fa-chevron-right text-[10px]"></i>
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- Body: Banner Tema Kiri + Produk Slider Kanan (Klik Indomaret Style) -->
-          <div class="flex flex-col lg:flex-row gap-4 items-stretch">
-            
-            <!-- Sisi Kiri: Banner Tema -->
-            <a href="${seeAllLink}" class="w-full lg:w-72 xl:w-80 shrink-0 rounded-2xl overflow-hidden shadow-sm border border-slate-200/80 relative group block aspect-[3/4] lg:aspect-auto">
-              <img src="${bannerImg}" alt="${sec.banner_alt || sec.title}"
-                class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                onerror="this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
-              <div class="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent flex flex-col justify-end p-4 text-white">
-                <span class="text-[10px] font-extrabold uppercase tracking-widest text-[#38b6ff] bg-slate-900/60 backdrop-blur-md px-2.5 py-1 rounded-full self-start mb-1.5 border border-white/20">
-                  Promo Spesial
-                </span>
-                <span class="text-sm font-black line-clamp-2 leading-snug drop-shadow">${sec.title}</span>
+          <!-- Body: Slider Produk Horizontal dengan Banner Tema di Posisi Pertama -->
+          <div class="relative z-10 overflow-hidden">
+            <div id="${carouselId}"
+              onscroll="handleSectionCarouselScroll('${carouselId}', '${bannerCardId}')"
+              class="w-full flex items-stretch gap-3 sm:gap-4 overflow-x-auto pb-2 scrollbar-none scroll-smooth"
+              style="scrollbar-width: none; -ms-overflow-style: none;">
+              
+              <!-- Sisi Kiri: Banner Tema (Item Pertama, perlahan memudar saat digeser ke kiri di mobile) -->
+              <div id="${bannerCardId}"
+                onclick="handlePromotionalSectionSeeAll('${sec.id}')"
+                class="w-36 sm:w-44 md:w-48 shrink-0 rounded-3xl overflow-hidden border border-slate-200/90 shadow-sm hover:shadow-md transition-all duration-300 relative group flex flex-col justify-between cursor-pointer"
+                style="will-change: opacity, transform;"
+                title="Lihat semua produk ${sec.title}">
+                <img id="${bannerImgId}" src="${bannerImg}" alt="${sec.banner_alt || sec.title}"
+                  class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 absolute inset-0"
+                  onerror="if(this.dataset.errored) return; this.dataset.errored='1'; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent flex flex-col justify-end p-3 sm:p-4 text-white z-10">
+                  <span class="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-widest text-[#38b6ff] bg-slate-900/70 backdrop-blur-md px-2 py-0.5 rounded-full self-start mb-1 border border-white/20">
+                    Promo Spesial
+                  </span>
+                  <span class="text-xs sm:text-sm font-black line-clamp-2 leading-tight drop-shadow">${sec.title}</span>
+                </div>
               </div>
-            </a>
 
-            <!-- Sisi Kanan: Slider Produk Horizontal -->
-            <div class="flex-1 relative overflow-hidden flex items-center">
-              <div id="${carouselId}" class="w-full flex items-stretch gap-3 overflow-x-auto pb-2 scrollbar-none scroll-smooth" style="scrollbar-width: none; -ms-overflow-style: none;">
-                ${productsHtml}
-              </div>
+              <!-- Slider Produk Promo di Sebelahnya -->
+              ${productsHtml || `
+                <div class="py-12 px-6 text-center w-full text-slate-400">
+                  <i class="fas fa-boxes text-2xl mb-2 text-slate-300"></i>
+                  <p class="text-xs font-semibold">Produk promo untuk seksi ini sedang disiapkan.</p>
+                </div>
+              `}
+
             </div>
-
           </div>
 
         </div>
@@ -1506,4 +2930,314 @@ function scrollSectionCarousel(elementId, direction) {
     container.scrollBy({ left: scrollAmount, behavior: "smooth" });
   }
 }
+
+function handleSectionCarouselScroll(carouselId, bannerCardId) {
+  const carousel = document.getElementById(carouselId);
+  const banner = document.getElementById(bannerCardId);
+  if (!carousel || !banner) return;
+
+  const scrollLeft = carousel.scrollLeft;
+  // Di layar mobile atau saat digeser ke kiri, perlahan kurangi opacity banner
+  const fadeThreshold = 140;
+  if (scrollLeft > 0) {
+    const opacity = Math.max(0, 1 - (scrollLeft / fadeThreshold));
+    const scale = Math.max(0.88, 1 - (scrollLeft / (fadeThreshold * 2)));
+    banner.style.opacity = String(opacity);
+    banner.style.transform = `scale(${scale})`;
+    banner.style.transition = "opacity 0.1s ease-out, transform 0.1s ease-out";
+  } else {
+    banner.style.opacity = "1";
+    banner.style.transform = "scale(1)";
+  }
+}
+
+// ==============================================================================
+// MODAL / SECTION DETAIL HALAMAN KOLEKSI SEKSI PROMO
+// ==============================================================================
+function handlePromotionalSectionSeeAll(sectionId) {
+  const sec = dynamicPromoSections.find((s) => String(s.id) === String(sectionId));
+  if (!sec) return;
+
+  const url = (sec.see_all_url || "").trim();
+  // Jika admin mengarahkan ke link website eksternal
+  if (url && (url.startsWith("http://") || url.startsWith("https://"))) {
+    window.open(url, "_blank");
+    return;
+  }
+
+  // Buka modal koleksi promo internal
+  openPromotionalSectionDetail(sectionId);
+}
+
+function openPromotionalSectionDetail(sectionId) {
+  try {
+    const sec = dynamicPromoSections.find((s) => String(s.id) === String(sectionId));
+    if (!sec) {
+      console.warn("Promotional section not found for id:", sectionId);
+      return;
+    }
+
+    renderPromotionalSectionDetailModal(sec);
+
+    const modal = document.getElementById("sectionDetailModal");
+    if (modal) {
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      document.body.classList.add("overflow-hidden");
+    }
+
+    try {
+      history.replaceState(null, null, `#promo-${sec.id}`);
+    } catch (e) {}
+
+    updateCartBadge();
+  } catch (err) {
+    console.error("Error opening promotional section detail:", err);
+  }
+}
+
+function closeSectionDetailModal() {
+  const modal = document.getElementById("sectionDetailModal");
+  if (modal) {
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+    document.body.classList.remove("overflow-hidden");
+  }
+
+  if (window.location.hash.startsWith("#promo-")) {
+    try {
+      history.replaceState(null, null, window.location.pathname + window.location.search);
+    } catch (e) {}
+  }
+}
+
+function renderPromotionalSectionDetailModal(sec) {
+  const bannerHeader = document.getElementById("sectionDetailBannerHeader");
+  const countEl = document.getElementById("sectionDetailProductCount");
+  const gridEl = document.getElementById("sectionDetailProductsGrid");
+  if (!gridEl || !bannerHeader) return;
+
+  const bannerImg = formatGoogleDriveImageUrl(sec.banner_image_url);
+  const themeKey = sec.bg_color || "auto";
+
+  let bgGradient = "linear-gradient(135deg, #dbeafe 0%, #eff6ff 55%, #ffffff 100%)";
+  let borderColor = "#bfdbfe";
+  let glowColor = "rgba(56, 182, 255, 0.28)";
+
+  if (DYNAMIC_SECTION_THEMES[themeKey]) {
+    const conf = DYNAMIC_SECTION_THEMES[themeKey];
+    bgGradient = conf.gradient;
+    borderColor = conf.border;
+    glowColor = conf.glowColor;
+  } else if (String(themeKey).startsWith("#")) {
+    bgGradient = `linear-gradient(135deg, ${hexToRgbaApp(themeKey, 0.22)} 0%, ${hexToRgbaApp(themeKey, 0.05)} 55%, #ffffff 100%)`;
+    borderColor = hexToRgbaApp(themeKey, 0.35);
+    glowColor = hexToRgbaApp(themeKey, 0.32);
+  }
+
+  // Header Banner Koleksi
+  bannerHeader.style.background = bgGradient;
+  bannerHeader.style.borderColor = borderColor;
+  bannerHeader.innerHTML = `
+    <div class="absolute -top-16 -right-16 w-72 h-72 rounded-full blur-3xl pointer-events-none opacity-40" style="background: ${glowColor};"></div>
+    <div class="relative z-10 flex flex-col md:flex-row items-center gap-4 sm:gap-6 justify-between">
+      <div class="flex items-center gap-3 sm:gap-4 max-w-xl">
+        <div class="w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-2xl overflow-hidden shadow-md border border-white/80 bg-white">
+          <img src="${bannerImg}" alt="${sec.banner_alt || sec.title}" class="w-full h-full object-cover"
+            onerror="if(this.dataset.errored) return; this.dataset.errored='1'; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
+        </div>
+        <div>
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/85 border border-white/60 text-[10px] sm:text-xs font-black text-[#0077d6] uppercase tracking-wider mb-1.5 shadow-xs">
+            <i class="fas fa-fire text-amber-500"></i>
+            <span>Seksi Promo Shinemart</span>
+          </div>
+          <h2 class="text-xl sm:text-2xl md:text-3xl font-black text-slate-900 leading-tight">${sec.title}</h2>
+          <p class="text-xs sm:text-sm text-slate-600 mt-1 font-medium">Koleksi promo hemat khusus produk pilihan di Shinemart.</p>
+        </div>
+      </div>
+      <div class="shrink-0 flex items-center gap-2 self-start md:self-center">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 border border-slate-200/80 text-xs font-extrabold text-[#0077d6] shadow-xs">
+          <i class="fas fa-boxes-stacked"></i>
+          <span>${sec.products ? sec.products.length : 0} Produk Promo</span>
+        </span>
+      </div>
+    </div>
+  `;
+
+  if (countEl) {
+    countEl.textContent = `${sec.products ? sec.products.length : 0} Produk`;
+  }
+
+  // Render Grid Produk
+  if (!sec.products || sec.products.length === 0) {
+    gridEl.innerHTML = `
+      <div class="col-span-full py-16 text-center text-slate-400">
+        <i class="fas fa-box-open text-4xl mb-3 text-slate-300"></i>
+        <p class="font-bold text-slate-600 text-sm">Belum ada produk dalam seksi promo ini</p>
+        <p class="text-xs text-slate-400 mt-1">Silakan cek kembali nanti atau lihat katalog beranda.</p>
+      </div>
+    `;
+    return;
+  }
+
+  gridEl.innerHTML = sec.products.map((item) => {
+    const imgUrl = formatGoogleDriveImageUrl(item.image_url || item.imageUrl);
+    const isOutOfStock = (item.stock && String(item.stock).toLowerCase() === 'habis') || (item.cleanStock && String(item.cleanStock).toLowerCase() === 'habis');
+    const promo = item.promoDetails || {};
+    const hasPromo = Boolean(promo.hasPromo || item.hasPromo);
+    const promoType = promo.promoType || item.promoType;
+    const promoValue = promo.promoValue || item.promoValue || 0;
+    const finalPrice = promo.finalPrice || item.finalPrice || item.price;
+
+    let priceDisplayHtml = `
+      <div class="text-xs sm:text-sm md:text-base font-extrabold text-[#0077d6]">
+        ${formatRupiah(item.price)}
+      </div>
+    `;
+    let discountBadgeHtml = "";
+
+    if (hasPromo) {
+      const directDrop = promo.appliesAtQty1 !== false && finalPrice < item.price;
+      if (promoType === "percent") {
+        discountBadgeHtml = `
+          <span class="absolute top-2 left-2 z-10 bg-gradient-to-r from-[#ff66c4] to-[#e043a5] text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+            <i class="fas fa-bolt text-yellow-200 mr-0.5"></i> ${promo.shortBadge || `${promoValue}% OFF`}
+          </span>
+        `;
+        priceDisplayHtml = directDrop
+          ? `
+            <div class="flex flex-col">
+              <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
+              <span class="text-xs sm:text-sm md:text-base font-black text-pink-600 leading-tight">${formatRupiah(finalPrice)}</span>
+            </div>
+          `
+          : `
+            <div class="flex flex-col">
+              <span class="text-xs sm:text-sm md:text-base font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+              <span class="text-[9px] font-bold text-rose-600 leading-tight">${promo.label || ""}</span>
+            </div>
+          `;
+      } else if (promoType === "nominal") {
+        discountBadgeHtml = `
+          <span class="absolute top-2 left-2 z-10 bg-emerald-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+            ${promo.shortBadge || "HEMAT"}
+          </span>
+        `;
+        priceDisplayHtml = directDrop
+          ? `
+            <div class="flex flex-col">
+              <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
+              <span class="text-xs sm:text-sm md:text-base font-black text-emerald-600 leading-tight">${formatRupiah(finalPrice)}</span>
+            </div>
+          `
+          : `
+            <div class="flex flex-col">
+              <span class="text-xs sm:text-sm md:text-base font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+              <span class="text-[9px] font-bold text-emerald-700 leading-tight">${promo.label || ""}</span>
+            </div>
+          `;
+      } else if (promoType === "wholesale") {
+        discountBadgeHtml = `
+          <span class="absolute top-2 left-2 z-10 bg-amber-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+            <i class="fas fa-boxes mr-0.5"></i> ${promo.shortBadge || "GROSIR"}
+          </span>
+        `;
+        priceDisplayHtml = directDrop
+          ? `
+            <div class="flex flex-col">
+              <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
+              <span class="text-xs sm:text-sm md:text-base font-black text-amber-600 leading-tight">${formatRupiah(finalPrice)}</span>
+            </div>
+          `
+          : `
+            <div class="flex flex-col">
+              <span class="text-xs sm:text-sm md:text-base font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+              <span class="text-[9px] font-bold text-amber-700 leading-tight">Grosir ${formatRupiah(promo.promoUnitPrice || item.price)} (Min ${formatPosQty(promo.minQty || 1)})</span>
+            </div>
+          `;
+      } else if (promoType === "b1g1" || promoType === "buy_x_get_y") {
+        discountBadgeHtml = `
+          <span class="absolute top-2 left-2 z-10 bg-purple-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+            <i class="fas fa-gift mr-0.5"></i> ${(promo.shortBadge || "BUY 1 GET 1").toUpperCase()}
+          </span>
+        `;
+      }
+    }
+
+    return `
+      <div class="bg-white rounded-2xl p-3 border border-slate-200/90 shadow-sm hover:shadow-md hover:border-[#38b6ff]/40 transition-all duration-300 flex flex-col justify-between relative group">
+        ${discountBadgeHtml}
+
+        <!-- Gambar Produk -->
+        <div class="w-full h-32 sm:h-36 rounded-xl bg-slate-50 flex items-center justify-center p-2 mb-2.5 overflow-hidden cursor-pointer" onclick="openProductPreview('${item.id}')">
+          <img src="${imgUrl}" alt="${item.name}" loading="lazy"
+            class="max-w-full max-h-full object-contain group-hover:scale-105 transition-transform duration-300"
+            onerror="this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=500';">
+        </div>
+
+        <!-- Info Produk -->
+        <div class="flex-1 flex flex-col justify-between">
+          <div>
+            <span class="text-[10px] font-bold text-[#0077d6] bg-sky-50 px-2 py-0.5 rounded-md inline-block uppercase tracking-wider mb-1 line-clamp-1">
+              ${item.category || 'PROMO'}
+            </span>
+            <h4 class="text-xs font-bold text-slate-800 line-clamp-2 leading-snug mb-1 min-h-[32px] group-hover:text-[#0077d6] transition-colors cursor-pointer" title="${item.name}" onclick="openProductPreview('${item.id}')">
+              ${item.name}
+            </h4>
+            <p class="text-[10px] text-slate-400 mb-2">${item.unit || '1 Pcs'}</p>
+          </div>
+
+          <!-- Bottom Price & Quick Add Button -->
+          <div class="flex items-center justify-between pt-2 border-t border-slate-100 mt-auto">
+            ${priceDisplayHtml}
+
+            ${isOutOfStock ? `
+              <span class="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded-xl">Habis</span>
+            ` : `
+              <button onclick="addToCart('${item.id}', 1)"
+                class="w-8 h-8 rounded-full bg-gradient-to-r from-[#38b6ff] to-[#0099ff] hover:from-[#0099ff] hover:to-[#0077d6] text-white flex items-center justify-center font-black text-sm shadow-sm hover:shadow-sky-400/30 transition-all active:scale-90"
+                title="Tambah ke Keranjang">
+                <i class="fas fa-plus"></i>
+              </button>
+            `}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+// Global window assignments & listeners
+window.handlePromotionalSectionSeeAll = handlePromotionalSectionSeeAll;
+window.openPromotionalSectionDetail = openPromotionalSectionDetail;
+window.closeSectionDetailModal = closeSectionDetailModal;
+window.handleSectionCarouselScroll = handleSectionCarouselScroll;
+
+window.addEventListener("hashchange", () => {
+  if (window.location.hash.startsWith("#promo-")) {
+    const targetSecId = window.location.hash.replace("#promo-", "").trim();
+    if (targetSecId) {
+      openPromotionalSectionDetail(targetSecId);
+    }
+  } else if (!window.location.hash) {
+    closeSectionDetailModal();
+  }
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    const previewModal = document.getElementById("productPreviewModal");
+    const cartModal = document.getElementById("cartModal");
+    if (previewModal && !previewModal.classList.contains("hidden")) {
+      closeProductPreview();
+      return;
+    }
+    if (cartModal && !cartModal.classList.contains("hidden")) {
+      closeCartModal();
+      return;
+    }
+    closeSectionDetailModal();
+  }
+});
+
 
