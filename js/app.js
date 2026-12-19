@@ -17,7 +17,7 @@ const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_G-am3ojwBmpNqbZDi5qciA_6fn37rX
 const POS_SUPABASE_URL = "https://sspafsuypniwbzzbvlfq.supabase.co";
 const POS_SUPABASE_ANON_KEY = "sb_publishable_hL83Qf1Ogcp34whnRWpzgw_kyuqxxbx";
 const POS_BRANCH_CODE = "CAB-01";
-const POS_FEED_CACHE_KEY = "shinemart_pos_catalog_feed_v1";
+const POS_FEED_CACHE_KEY = "shinemart_pos_catalog_feed_v2";
 const POS_FEED_CACHE_TTL_MS = 2 * 60 * 1000; // 2 menit
 
 const LOCAL_STORAGE_KEY = "shinemart_products_data";
@@ -26,6 +26,7 @@ const STORE_WA_NUMBER = "6285198963411"; // Nomor WhatsApp Kasir (+62 851-9896-3
 
 let posSupabaseClientInstance = null;
 let posLiveIndex = null;
+let lastRawCatalogRows = [];
 
 // Helper Supabase Client Katalog
 function getSupabaseClient() {
@@ -70,11 +71,12 @@ function normalizePosKey(val) {
 function buildPosProductIndex(posRows) {
   const byBarcode = new Map();
   const bySku = new Map();
-  if (!Array.isArray(posRows)) {
-    return { byBarcode, bySku, count: 0 };
+  const rows = Array.isArray(posRows) ? posRows : [];
+  if (rows.length === 0) {
+    return { byBarcode, bySku, rows: [], count: 0 };
   }
 
-  for (const prod of posRows) {
+  for (const prod of rows) {
     if (!prod || typeof prod !== "object") continue;
     const units = Array.isArray(prod.units) ? prod.units : [];
     const baseUnit =
@@ -105,7 +107,7 @@ function buildPosProductIndex(posRows) {
     }
   }
 
-  return { byBarcode, bySku, count: posRows.length };
+  return { byBarcode, bySku, rows, count: rows.length };
 }
 
 function readCachedPosFeed(allowExpired = false) {
@@ -217,37 +219,15 @@ function parsePromoDateBoundary(rawStr, isEnd) {
 }
 
 /**
- * Ekstraksi info promo dari string stok (misal: "Ready [PROMO:percent:20]" atau "[PROMO:percent:20|2026-11-17T08:00~2026-11-24T23:59]")
- * Otomatis mengembalikan harga normal (promo: null) jika periode belum mulai atau sudah berakhir.
+ * Membersihkan sisa tag lama [PROMO:...] dari kolom stock katalog.
+ * Semua promo harga produk sekarang 100% berasal dari live feed POS CAB-01.
  */
 function parsePromo(stockStr) {
   if (!stockStr || typeof stockStr !== "string") {
     return { cleanStock: stockStr || "Ready", promo: null };
   }
-  const match = stockStr.match(/\[PROMO:([a-z0-9_]+):?([0-9.]*)(?:\|([^~\]]*)~([^\]]*))?\]/i);
-  if (match) {
-    const type = match[1].toLowerCase();
-    const value = Number(match[2]) || 0;
-    const cleanStock = stockStr.replace(match[0], "").trim() || "Ready";
-    const startMs = parsePromoDateBoundary(match[3] || "", false);
-    const endMs = parsePromoDateBoundary(match[4] || "", true);
-    const now = Date.now();
-
-    if ((startMs !== null && now < startMs) || (endMs !== null && now > endMs)) {
-      return { cleanStock: cleanStock, promo: null };
-    }
-
-    return {
-      cleanStock: cleanStock,
-      promo: {
-        type: type, // 'percent', 'b1g1', 'nominal'
-        value: value,
-        startAt: match[3] || "",
-        endAt: match[4] || ""
-      }
-    };
-  }
-  return { cleanStock: stockStr.trim() || "Ready", promo: null };
+  const cleanStock = stockStr.replace(/\[PROMO:[^\]]*\]/gi, "").trim() || "Ready";
+  return { cleanStock: cleanStock, promo: null };
 }
 
 /**
@@ -805,6 +785,8 @@ function mapProductWithPromo(p, posIndex = posLiveIndex) {
     promoDetails: catalogPromoDetails,
     posPromoTiers: [],
     posSynced: false,
+    isPosOnly: false,
+    isPosInactive: false,
     posSku: "",
     posBranch: ""
   };
@@ -826,6 +808,16 @@ function mapProductWithPromo(p, posIndex = posLiveIndex) {
   }
 
   const posProd = posMatch.product;
+  if (posProd.is_active === false) {
+    return {
+      ...baseMapped,
+      isPosInactive: true,
+      posSynced: true,
+      posSku: String(posProd.sku || ""),
+      posBranch: POS_BRANCH_CODE
+    };
+  }
+
   const posUnit = posMatch.unit || {};
   const conv = Math.max(0.0001, Number(posUnit.conversion_qty || 1));
   const rawStockBase = Number(posProd.stock_qty || 0);
@@ -851,9 +843,134 @@ function mapProductWithPromo(p, posIndex = posLiveIndex) {
     promoDetails: posPromoDetails,
     posPromoTiers: posPromoDetails.tiers || [],
     posSynced: true,
+    isPosInactive: false,
     posSku: String(posProd.sku || ""),
     posBranch: POS_BRANCH_CODE
   };
+}
+
+function mapPosOnlyProduct(posProd, fallbackIdx = 0) {
+  const units = Array.isArray(posProd.units) ? posProd.units : [];
+  const baseUnit =
+    units.find((u) => Math.abs(Number(u.conversion_qty || 1) - 1) < 0.0001) ||
+    units[0] || {
+      unit_name: posProd.base_unit_name || "Pcs",
+      barcode: posProd.base_barcode || "",
+      conversion_qty: 1,
+      selling_price: posProd.base_selling_price || 0,
+      price_tiers: []
+    };
+
+  const rawKey = String(posProd.sku || posProd.base_barcode || fallbackIdx)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-");
+  const safeId = `pos-${rawKey || fallbackIdx}`;
+
+  const rawUnitName = String(baseUnit.unit_name || posProd.base_unit_name || "Pcs").trim();
+  const conv = Math.max(0.0001, Number(baseUnit.conversion_qty || 1));
+  const rawStockBase = Number(posProd.stock_qty || 0);
+  const isKg = /^(kg|kilogram|kilo|kgs)$/i.test(rawUnitName);
+  const unitStock = isKg
+    ? Math.max(0, Math.round((rawStockBase / conv) * 100) / 100)
+    : Math.max(0, Math.floor(rawStockBase / conv));
+
+  const livePrice = Math.max(0, Number(baseUnit.selling_price ?? posProd.base_selling_price ?? 0));
+  const liveStockText = unitStock <= 0 ? "Habis" : `Stok ${formatPosQty(unitStock)}`;
+  const barcodeClean = String(posProd.base_barcode || baseUnit.barcode || posProd.sku || "").trim();
+  const posPromoDetails = buildPosPromoDetails(livePrice, rawUnitName, baseUnit.price_tiers || []);
+
+  return {
+    id: safeId,
+    name: String(posProd.product_name || posProd.sku || "Produk Baru"),
+    price: Number.isFinite(livePrice) ? livePrice : 0,
+    category: String(posProd.category_name || "sembako").trim().toLowerCase(),
+    imageUrl: formatGoogleDriveImageUrl(""),
+    stock: liveStockText,
+    stockQty: unitStock,
+    isOutOfStock: unitStock <= 0,
+    unit: rawUnitName || "1 Pcs",
+    barcode: barcodeClean,
+    rawStock: liveStockText,
+    promo: posPromoDetails.hasPromo ? posPromoDetails : null,
+    promoDetails: posPromoDetails,
+    posPromoTiers: posPromoDetails.tiers || [],
+    posSynced: true,
+    isPosOnly: true,
+    isPosInactive: false,
+    posSku: String(posProd.sku || ""),
+    posBranch: POS_BRANCH_CODE
+  };
+}
+
+function buildMergedCatalogList(rawCatalogRows, posIndex) {
+  const safeCatalog = Array.isArray(rawCatalogRows) ? rawCatalogRows : [];
+  const merged = [];
+  const matchedKeys = new Set();
+
+  const markPosProductMatched = (posProd) => {
+    if (!posProd) return;
+    const skuK = normalizePosKey(posProd.sku);
+    const baseBcK = normalizePosKey(posProd.base_barcode);
+    if (skuK) matchedKeys.add(skuK);
+    if (baseBcK) matchedKeys.add(baseBcK);
+    if (Array.isArray(posProd.units)) {
+      for (const u of posProd.units) {
+        const uBcK = normalizePosKey(u.barcode);
+        if (uBcK) matchedKeys.add(uBcK);
+      }
+    }
+  };
+
+  for (const rawItem of safeCatalog) {
+    const mapped = mapProductWithPromo(rawItem, posIndex);
+
+    if (mapped.posSynced) {
+      const bcK = normalizePosKey(mapped.barcode);
+      const skuK = normalizePosKey(mapped.posSku || rawItem.sku || "");
+      const posHit =
+        (skuK && posIndex?.bySku?.get(skuK)) ||
+        (bcK && posIndex?.byBarcode?.get(bcK)) ||
+        (bcK && posIndex?.bySku?.get(bcK)) ||
+        null;
+      if (posHit?.product) markPosProductMatched(posHit.product);
+      if (bcK) matchedKeys.add(bcK);
+      if (skuK) matchedKeys.add(skuK);
+    }
+
+    // Produk yang dinonaktifkan di Master Produk POS disembunyikan dari katalog web
+    if (mapped.isPosInactive) {
+      continue;
+    }
+
+    merged.push(mapped);
+  }
+
+  // Tambahkan otomatis semua produk AKTIF baru dari POS CAB-01 (termasuk stok 0 sebagai "Habis")
+  const posRows = posIndex?.rows || [];
+  for (let i = 0; i < posRows.length; i += 1) {
+    const posProd = posRows[i];
+    if (!posProd || typeof posProd !== "object") continue;
+    if (posProd.is_active === false) continue;
+
+    const skuK = normalizePosKey(posProd.sku);
+    const baseBcK = normalizePosKey(posProd.base_barcode);
+    const alreadyMatched =
+      (skuK && matchedKeys.has(skuK)) ||
+      (baseBcK && matchedKeys.has(baseBcK)) ||
+      (Array.isArray(posProd.units) &&
+        posProd.units.some((u) => {
+          const uk = normalizePosKey(u.barcode);
+          return uk && matchedKeys.has(uk);
+        }));
+
+    if (alreadyMatched) continue;
+
+    markPosProductMatched(posProd);
+    merged.push(mapPosOnlyProduct(posProd, i));
+  }
+
+  return merged;
 }
 
 function syncCartWithLiveProducts() {
@@ -894,9 +1011,19 @@ function syncCartWithLiveProducts() {
 function refreshDynamicPromoSectionsFromLiveProducts() {
   if (!Array.isArray(dynamicPromoSections) || dynamicPromoSections.length === 0) return;
   const prodMap = new Map((productsList || []).map((p) => [String(p.id), p]));
+  const inactiveIds = new Set();
+  if (posLiveIndex && Array.isArray(lastRawCatalogRows)) {
+    for (const rawItem of lastRawCatalogRows) {
+      const mapped = mapProductWithPromo(rawItem, posLiveIndex);
+      if (mapped.isPosInactive) inactiveIds.add(String(rawItem.id));
+    }
+  }
   dynamicPromoSections = dynamicPromoSections.map((sec) => ({
     ...sec,
-    products: (sec.products || []).map((oldItem) => prodMap.get(String(oldItem.id)) || oldItem)
+    products: (sec.products || [])
+      .filter((oldItem) => !inactiveIds.has(String(oldItem.id)))
+      .map((oldItem) => prodMap.get(String(oldItem.id)) || oldItem)
+      .filter((it) => !it.isPosInactive)
   }));
   renderDynamicPromotionalSections();
 }
@@ -921,16 +1048,17 @@ async function fetchProductsFromDatabase() {
   if (cached) {
     try {
       const rawCached = JSON.parse(cached);
-      productsList = Array.isArray(rawCached)
-        ? rawCached.map((p) => mapProductWithPromo(p, posLiveIndex))
-        : DEFAULT_PRODUCTS.map((p) => mapProductWithPromo(p, posLiveIndex));
+      lastRawCatalogRows = Array.isArray(rawCached) ? rawCached : DEFAULT_PRODUCTS;
+      productsList = buildMergedCatalogList(lastRawCatalogRows, posLiveIndex);
       renderProducts();
       updateCategoryCounts();
     } catch (e) {
-      productsList = DEFAULT_PRODUCTS.map((p) => mapProductWithPromo(p, posLiveIndex));
+      lastRawCatalogRows = DEFAULT_PRODUCTS;
+      productsList = buildMergedCatalogList(lastRawCatalogRows, posLiveIndex);
     }
   } else {
-    productsList = DEFAULT_PRODUCTS.map((p) => mapProductWithPromo(p, posLiveIndex));
+    lastRawCatalogRows = DEFAULT_PRODUCTS;
+    productsList = buildMergedCatalogList(lastRawCatalogRows, posLiveIndex);
     renderProducts();
     updateCategoryCounts();
   }
@@ -978,7 +1106,8 @@ async function fetchProductsFromDatabase() {
 
       if (allData.length > 0) {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(allData));
-        productsList = allData.map((p) => mapProductWithPromo(p, posLiveIndex));
+        lastRawCatalogRows = allData;
+        productsList = buildMergedCatalogList(lastRawCatalogRows, posLiveIndex);
         syncCartWithLiveProducts();
         renderProducts();
         updateCategoryCounts();
@@ -995,7 +1124,7 @@ async function fetchProductsFromDatabase() {
         const posRows = await posFeedPromise;
         if (Array.isArray(posRows) && posRows.length > 0) {
           posLiveIndex = buildPosProductIndex(posRows);
-          productsList = productsList.map((p) => mapProductWithPromo(p, posLiveIndex));
+          productsList = buildMergedCatalogList(lastRawCatalogRows, posLiveIndex);
           syncCartWithLiveProducts();
           renderProducts();
           updateCategoryCounts();
@@ -1013,7 +1142,7 @@ async function fetchProductsFromDatabase() {
       const posRows = await posFeedPromise;
       if (Array.isArray(posRows) && posRows.length > 0) {
         posLiveIndex = buildPosProductIndex(posRows);
-        productsList = productsList.map((p) => mapProductWithPromo(p, posLiveIndex));
+        productsList = buildMergedCatalogList(lastRawCatalogRows, posLiveIndex);
         syncCartWithLiveProducts();
         renderProducts();
         updateCategoryCounts();
@@ -2392,7 +2521,10 @@ async function fetchDynamicPromotionalSections() {
       }
       const p = prodMap.get(String(it.product_id));
       if (p) {
-        itemsBySection[it.section_id].push(p.posSynced !== undefined ? p : mapProductWithPromo(p, posLiveIndex));
+        const resolved = p.posSynced !== undefined ? p : mapProductWithPromo(p, posLiveIndex);
+        if (!resolved.isPosInactive) {
+          itemsBySection[it.section_id].push(resolved);
+        }
       }
     });
 

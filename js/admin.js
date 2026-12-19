@@ -905,47 +905,8 @@ function renderSupabaseProductsTable(items) {
 
   tbody.innerHTML = items.map((item, idx) => {
     const imgUrl = formatGoogleDriveImageUrl(item.image_url || item.imageUrl);
-    const promoMeta = parsePromoMeta(item.stock);
-    const promoInfo = { cleanStock: promoMeta.cleanStock, promo: promoMeta.status === "active" ? promoMeta.promo : null };
-    const showScheduledTag = promoMeta.status === "scheduled" && promoMeta.promo;
-    const promoDetails = getPromoDetails(item.price, showScheduledTag ? promoMeta.promo : promoInfo.promo);
-
-    let priceHtml = `<div class="font-extrabold text-[#0077d6]">${formatRupiah(item.price)}</div>`;
-    if (promoDetails.hasPromo) {
-      const schedBadge = showScheduledTag
-        ? `<span class="inline-flex items-center gap-1 bg-sky-100 text-[#0077d6] font-extrabold text-[9px] px-1.5 py-0.5 rounded ml-1">TERJADWAL</span>`
-        : "";
-      if (promoDetails.promoType === "b1g1") {
-        priceHtml = `
-          <div>
-            <div class="font-extrabold text-[#0077d6]">${formatRupiah(item.price)}</div>
-            <span class="inline-flex items-center gap-1 bg-amber-100 text-amber-800 font-extrabold text-[9px] px-1.5 py-0.5 rounded mt-0.5">
-              <i class="fas fa-gift text-amber-600"></i> BUY 1 GET 1
-            </span>${schedBadge}
-          </div>
-        `;
-      } else if (promoDetails.promoType === "percent") {
-        priceHtml = `
-          <div>
-            <span class="text-[10px] text-slate-400 line-through">${formatRupiah(item.price)}</span>
-            <div class="font-extrabold text-pink-600">${formatRupiah(promoDetails.finalPrice)}</div>
-            <span class="inline-flex items-center gap-1 bg-pink-100 text-[#ff66c4] font-black text-[9px] px-1.5 py-0.5 rounded mt-0.5">
-              <i class="fas fa-fire"></i> DISKON ${promoDetails.promoValue}%
-            </span>${schedBadge}
-          </div>
-        `;
-      } else if (promoDetails.promoType === "nominal") {
-        priceHtml = `
-          <div>
-            <span class="text-[10px] text-slate-400 line-through">${formatRupiah(item.price)}</span>
-            <div class="font-extrabold text-emerald-600">${formatRupiah(promoDetails.finalPrice)}</div>
-            <span class="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 font-black text-[9px] px-1.5 py-0.5 rounded mt-0.5">
-              <i class="fas fa-tags"></i> -${formatRupiah(promoDetails.discountAmount)}
-            </span>${schedBadge}
-          </div>
-        `;
-      }
-    }
+    const cleanStock = String(item.stock || "").replace(/\[PROMO:[^\]]*\]/gi, "").trim() || "Ready";
+    const priceHtml = `<div class="font-extrabold text-[#0077d6]">${formatRupiah(item.price)}</div>`;
 
     return `
       <tr class="hover:bg-sky-50/40 border-b border-slate-100 transition text-xs">
@@ -975,7 +936,7 @@ function renderSupabaseProductsTable(items) {
         <td class="py-3 px-3">${priceHtml}</td>
         <td class="py-3 px-3 text-slate-500">${item.unit || '1 Pcs'}</td>
         <td class="py-3 px-3">
-          <span class="bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-full text-[10px]">${promoInfo.cleanStock || 'Ready'}</span>
+          <span class="bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-full text-[10px]">${cleanStock}</span>
         </td>
         <td class="py-3 px-3 text-center">
           <label class="relative inline-flex items-center cursor-pointer" title="${item.is_active !== false ? 'Produk Tayang di Mobile App (Klik untuk sembunyikan)' : 'Produk Disembunyikan dari App (Klik untuk tayangkan)'}">
@@ -1743,29 +1704,13 @@ async function handleSaveEditedProduct(event) {
   const cleanStock = document.getElementById("editProductStock")?.value?.trim() || "Ready";
   const imageUrl = document.getElementById("editProductImageUrl")?.value?.trim() || "";
 
-  // Ambil data promo + periode opsional
-  const promoType = document.getElementById("editProductPromoType")?.value || "none";
-  const promoValue = Number(document.getElementById("editProductPromoValue")?.value) || 0;
-  const usePeriod = !!document.getElementById("editPromoHasPeriod")?.checked;
-  const promoStartAt = usePeriod ? (document.getElementById("editProductPromoStart")?.value || "") : "";
-  const promoEndAt = usePeriod ? (document.getElementById("editProductPromoEnd")?.value || "") : "";
-
   if (!id || !name) {
     showAdminToast("Nama produk tidak boleh kosong!", "error");
     return;
   }
 
-  if (promoType !== "none" && usePeriod && promoStartAt && promoEndAt) {
-    const sMs = parsePromoDateBoundary(promoStartAt, false);
-    const eMs = parsePromoDateBoundary(promoEndAt, true);
-    if (sMs !== null && eMs !== null && eMs < sMs) {
-      showAdminToast("Tanggal selesai promo tidak boleh lebih awal dari tanggal mulai!", "error");
-      return;
-    }
-  }
-
-  // Bentuk format stock dengan tag promo melalui helper terpadu
-  const finalStock = buildPromoStockString(cleanStock, promoType, promoValue, promoStartAt, promoEndAt);
+  // Promo harga produk dikelola 1 pintu dari POS ShineMart (CAB-01), bersihkan sisa tag [PROMO:...]
+  const finalStock = cleanStock.replace(/\[PROMO:[^\]]*\]/gi, "").trim() || "Ready";
 
   const btnSave = document.getElementById("btnSaveEditProduct");
   const originalBtnHtml = btnSave ? btnSave.innerHTML : "";
