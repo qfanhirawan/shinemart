@@ -537,11 +537,17 @@
     <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
         <div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <h2 class="text-base md:text-lg font-extrabold text-slate-900">Daftar Produk Aktif di Supabase</h2>
             <span id="supabaseProductCount" class="bg-sky-50 text-[#0077d6] text-xs font-bold px-2.5 py-0.5 rounded-full border border-sky-200">
               0 produk
             </span>
+            <button type="button" id="adminDefaultPhotoQuickBadge" onclick="toggleAdminDefaultPhotoFilter()"
+              class="hidden bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border border-amber-200 transition items-center gap-1"
+              title="Klik untuk memfilter produk yang fotonya masih default">
+              <i class="fas fa-image text-[10px]"></i>
+              <span id="adminDefaultPhotoCountText">0 foto default</span>
+            </button>
           </div>
           <p class="text-xs text-slate-400 mt-0.5">Kelola atau hapus produk yang tersimpan di database</p>
         </div>
@@ -552,6 +558,17 @@
             <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
             <input type="text" id="adminSearchInput" placeholder="Cari nama, kategori, atau barcode..."
               class="pl-8 pr-3 py-2 bg-slate-50 text-xs rounded-xl border border-slate-200 outline-none focus:border-[#38b6ff] transition">
+          </div>
+          <!-- Filter Status Foto Produk -->
+          <div class="relative">
+            <i class="fas fa-filter absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[10px] pointer-events-none"></i>
+            <select id="adminPhotoFilter" onchange="applyAdminProductsFilter()"
+              class="pl-7 pr-7 py-2 bg-slate-50 text-xs font-bold text-slate-700 rounded-xl border border-slate-200 outline-none focus:border-[#38b6ff] transition cursor-pointer"
+              title="Filter berdasarkan status foto produk">
+              <option value="all">Semua Foto</option>
+              <option value="default">Foto Default (0)</option>
+              <option value="custom">Sudah Ada Foto (0)</option>
+            </select>
           </div>
           <!-- Import Barcode Button -->
           <button type="button" onclick="openBulkBarcodeModal()"
@@ -3380,7 +3397,7 @@
   </div>
 
   <!-- Script Khusus Admin -->
-  <script src="js/admin.js?v=5.6-storage-fix"></script>
+  <script src="js/admin.js?v=5.7-photo-filter"></script>
   <script src="js/admin-orders.js"></script>
   <script src="js/admin-flyer.js?v=2.1"></script>
 
