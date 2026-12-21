@@ -352,16 +352,114 @@ function setupAdminListeners() {
   // Live search di daftar produk Supabase (Nama, Kategori, Barcode)
   const searchInput = document.getElementById("adminSearchInput");
   if (searchInput) {
-    searchInput.addEventListener("input", (e) => {
-      const q = e.target.value.toLowerCase().trim();
-      const filtered = liveSupabaseProducts.filter(p =>
-        (p.name && p.name.toLowerCase().includes(q)) ||
-        (p.category && p.category.toLowerCase().includes(q)) ||
-        (p.barcode && String(p.barcode).toLowerCase().includes(q))
-      );
-      renderSupabaseProductsTable(filtered);
+    searchInput.addEventListener("input", () => {
+      applyAdminProductsFilter();
     });
   }
+}
+
+function isDefaultProductImage(item) {
+  const raw = String((item && (item.image_url || item.imageUrl)) || "").trim();
+  if (!raw) return true;
+  const lower = raw.toLowerCase();
+  if (lower === "-" || lower === "null" || lower === "undefined") return true;
+  if (lower.includes("photo-1542838132-92c53300491e")) return true;
+  if (lower.includes("via.placeholder.com") || lower.includes("placehold.co")) return true;
+  return false;
+}
+
+function updateAdminPhotoFilterCounts() {
+  const allProducts = Array.isArray(liveSupabaseProducts) ? liveSupabaseProducts : [];
+  const totalCount = allProducts.length;
+  let defaultCount = 0;
+  for (let i = 0; i < totalCount; i++) {
+    if (isDefaultProductImage(allProducts[i])) defaultCount++;
+  }
+  const customCount = Math.max(0, totalCount - defaultCount);
+
+  const selectEl = document.getElementById("adminPhotoFilter");
+  const activeFilter = selectEl ? selectEl.value : "all";
+  if (selectEl) {
+    const optAll = selectEl.querySelector('option[value="all"]');
+    const optDefault = selectEl.querySelector('option[value="default"]');
+    const optCustom = selectEl.querySelector('option[value="custom"]');
+    if (optAll) optAll.textContent = `Semua Foto (${totalCount})`;
+    if (optDefault) optDefault.textContent = `Foto Default (${defaultCount})`;
+    if (optCustom) optCustom.textContent = `Sudah Ada Foto (${customCount})`;
+
+    selectEl.classList.remove(
+      "bg-slate-50", "text-slate-700", "border-slate-200",
+      "bg-amber-50", "text-amber-700", "border-amber-300",
+      "bg-emerald-50", "text-emerald-700", "border-emerald-300"
+    );
+    if (activeFilter === "default") {
+      selectEl.classList.add("bg-amber-50", "text-amber-700", "border-amber-300");
+    } else if (activeFilter === "custom") {
+      selectEl.classList.add("bg-emerald-50", "text-emerald-700", "border-emerald-300");
+    } else {
+      selectEl.classList.add("bg-slate-50", "text-slate-700", "border-slate-200");
+    }
+  }
+
+  const quickBadge = document.getElementById("adminDefaultPhotoQuickBadge");
+  const quickText = document.getElementById("adminDefaultPhotoCountText");
+  if (quickBadge && quickText) {
+    if (defaultCount > 0) {
+      quickBadge.classList.remove("hidden");
+      quickBadge.classList.add("inline-flex");
+      quickText.textContent = `${defaultCount} foto default`;
+      if (activeFilter === "default") {
+        quickBadge.classList.remove("bg-amber-50", "text-amber-700", "border-amber-200");
+        quickBadge.classList.add("bg-amber-500", "text-white", "border-amber-600");
+      } else {
+        quickBadge.classList.remove("bg-amber-500", "text-white", "border-amber-600");
+        quickBadge.classList.add("bg-amber-50", "text-amber-700", "border-amber-200");
+      }
+    } else {
+      quickBadge.classList.add("hidden");
+      quickBadge.classList.remove("inline-flex");
+    }
+  }
+}
+
+function applyAdminProductsFilter() {
+  const allProducts = Array.isArray(liveSupabaseProducts) ? liveSupabaseProducts : [];
+  const searchInput = document.getElementById("adminSearchInput");
+  const selectEl = document.getElementById("adminPhotoFilter");
+  const countBadge = document.getElementById("supabaseProductCount");
+
+  const q = searchInput ? searchInput.value.toLowerCase().trim() : "";
+  const photoFilter = selectEl ? selectEl.value : "all";
+
+  const filtered = allProducts.filter((p) => {
+    const matchesQuery = !q ||
+      (p.name && p.name.toLowerCase().includes(q)) ||
+      (p.category && p.category.toLowerCase().includes(q)) ||
+      (p.barcode && String(p.barcode).toLowerCase().includes(q));
+    if (!matchesQuery) return false;
+
+    if (photoFilter === "default") return isDefaultProductImage(p);
+    if (photoFilter === "custom") return !isDefaultProductImage(p);
+    return true;
+  });
+
+  updateAdminPhotoFilterCounts();
+  renderSupabaseProductsTable(filtered);
+
+  if (countBadge) {
+    if (q || photoFilter !== "all") {
+      countBadge.textContent = `${filtered.length} dari ${allProducts.length} produk`;
+    } else {
+      countBadge.textContent = `${allProducts.length} produk`;
+    }
+  }
+}
+
+function toggleAdminDefaultPhotoFilter() {
+  const selectEl = document.getElementById("adminPhotoFilter");
+  if (!selectEl) return;
+  selectEl.value = selectEl.value === "default" ? "all" : "default";
+  applyAdminProductsFilter();
 }
 
 function cleanBarcodeValue(rawVal) {
@@ -727,13 +825,9 @@ async function loadSupabaseProductsList() {
 
     liveSupabaseProducts = allData || [];
     await autoRevertExpiredPromosInSupabase();
-    renderSupabaseProductsTable(liveSupabaseProducts);
+    applyAdminProductsFilter();
     renderPromoMonitoringSection();
     startPromoExpirationWatcher();
-
-    if (countBadge) {
-      countBadge.textContent = `${liveSupabaseProducts.length} produk`;
-    }
 
   } catch (err) {
     console.warn("Gagal memuat list produk dari Supabase:", err);
@@ -893,10 +987,14 @@ function renderSupabaseProductsTable(items) {
   if (!tbody) return;
 
   if (items.length === 0) {
+    const hasProducts = Array.isArray(liveSupabaseProducts) && liveSupabaseProducts.length > 0;
+    const emptyMsg = hasProducts
+      ? "Tidak ada produk yang cocok dengan filter atau kata kunci pencarian saat ini."
+      : "Belum ada produk di database Supabase. Silakan unggah produk melalui file Excel di atas.";
     tbody.innerHTML = `
       <tr>
-        <td colspan="8" class="text-center py-8 text-xs text-slate-400">
-          Belum ada produk di database Supabase. Silakan unggah produk melalui file Excel di atas.
+        <td colspan="10" class="text-center py-8 text-xs text-slate-400">
+          ${emptyMsg}
         </td>
       </tr>
     `;
@@ -905,6 +1003,7 @@ function renderSupabaseProductsTable(items) {
 
   tbody.innerHTML = items.map((item, idx) => {
     const imgUrl = formatGoogleDriveImageUrl(item.image_url || item.imageUrl);
+    const isDefaultImg = isDefaultProductImage(item);
     const cleanStock = String(item.stock || "").replace(/\[PROMO:[^\]]*\]/gi, "").trim() || "Ready";
     const priceHtml = `<div class="font-extrabold text-[#0077d6]">${formatRupiah(item.price)}</div>`;
 
@@ -913,9 +1012,10 @@ function renderSupabaseProductsTable(items) {
         <td class="py-3 px-3 font-mono text-slate-400 text-center">${idx + 1}</td>
         <td class="py-3 px-3">
           <div onclick="openProductImageModal('${imgUrl.replace(/'/g, "\\'")}', '${item.name.replace(/'/g, "\\'")}', '${(item.category || 'sembako').replace(/'/g, "\\'")}')"
-            class="w-16 h-16 rounded-2xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer relative group shadow-sm hover:border-[#38b6ff] transition"
-            title="Klik untuk melihat foto lebih jelas & besar">
+            class="w-16 h-16 rounded-2xl bg-white border ${isDefaultImg ? 'border-amber-300' : 'border-slate-200'} overflow-hidden flex items-center justify-center shrink-0 cursor-pointer relative group shadow-sm hover:border-[#38b6ff] transition"
+            title="${isDefaultImg ? 'Foto masih default — klik untuk memperbesar atau Edit untuk ganti foto' : 'Klik untuk melihat foto lebih jelas & besar'}">
             <img src="${imgUrl}" alt="${item.name}" class="w-full h-full object-contain p-1.5 transition-transform duration-200 group-hover:scale-110" onerror="this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=500';">
+            ${isDefaultImg ? `<span class="absolute bottom-0.5 inset-x-0.5 text-center bg-amber-500/90 text-white text-[8px] font-black uppercase tracking-wide py-0.5 rounded-b-xl leading-none pointer-events-none">Default</span>` : ""}
             <div class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition text-xs font-bold rounded-2xl">
               <i class="fas fa-search-plus"></i>
             </div>
@@ -1822,7 +1922,7 @@ async function handleSaveEditedProduct(event) {
     const promoLabel = promoType !== "none" ? " dan status promo diaktifkan" : "";
     showAdminToast(`Produk "${name}" berhasil diperbarui${promoLabel}!`, "success");
     closeEditProductModal();
-    renderSupabaseProductsTable(liveSupabaseProducts);
+    applyAdminProductsFilter();
     renderPromoMonitoringSection();
 
   } catch (err) {
@@ -6767,7 +6867,7 @@ function startPromoExpirationWatcher() {
     if (!Array.isArray(liveSupabaseProducts) || liveSupabaseProducts.length === 0) return;
     const reverted = await autoRevertExpiredPromosInSupabase();
     if (reverted > 0) {
-      renderSupabaseProductsTable(liveSupabaseProducts);
+      applyAdminProductsFilter();
       renderPromoMonitoringSection();
     }
   }, 60000);
@@ -6965,7 +7065,7 @@ async function revertProductIdsToNormal(ids) {
   if (updates.length === 0) return 0;
 
   const done = await updateProductsStockBatch(updates);
-  renderSupabaseProductsTable(liveSupabaseProducts);
+  applyAdminProductsFilter();
   renderPromoMonitoringSection();
   return done;
 }
@@ -7301,7 +7401,7 @@ async function applyBulkPromoToSelected() {
     });
 
     const updatedCount = await updateProductsStockBatch(updates);
-    renderSupabaseProductsTable(liveSupabaseProducts);
+    applyAdminProductsFilter();
     renderPromoMonitoringSection();
     closeBulkPromoModal();
     showAdminToast(`Berhasil menerapkan promo ke ${updatedCount} produk!`, "success");
@@ -7506,7 +7606,7 @@ async function applyBulkBarcodeImport() {
       return;
     }
 
-    renderSupabaseProductsTable(liveSupabaseProducts);
+    applyAdminProductsFilter();
     closeBulkBarcodeModal();
     showAdminToast(`Berhasil menyimpan ${savedCount} barcode ke database Supabase!`, "success");
   } catch (err) {
