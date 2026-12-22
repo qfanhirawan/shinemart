@@ -2404,11 +2404,96 @@ function setupEventListeners() {
       activeCategory = btn.getAttribute("data-category");
       currentPage = 1;
       renderProducts();
-      
+      scrollCategoryPillIntoView(btn);
+
       // Scroll otomatis dan mulus ke bagian katalog produk
       scrollToCatalogSection();
     });
   });
+
+  initCategoryRailControls();
+}
+
+/**
+ * Geser rail kategori secara horizontal agar pill aktif terlihat di tengah
+ * (tidak memakai scrollIntoView supaya tidak bentrok dengan scrollToCatalogSection)
+ */
+function scrollCategoryPillIntoView(btn) {
+  const rail = document.getElementById("categoryRail");
+  const wrapper = document.getElementById("categoryRailWrapper");
+  if (!rail || !btn || (wrapper && wrapper.classList.contains("is-expanded"))) return;
+
+  const targetLeft = btn.offsetLeft - (rail.clientWidth / 2) + (btn.offsetWidth / 2);
+  rail.scrollTo({
+    left: Math.max(0, targetLeft),
+    behavior: "smooth"
+  });
+}
+
+/**
+ * Kontrol navigasi horizontal (< >), fade tepi, dan toggle "Lihat Semua" pada Category Pill Rail
+ */
+function initCategoryRailControls() {
+  const rail = document.getElementById("categoryRail");
+  const wrapper = document.getElementById("categoryRailWrapper");
+  const fadeLeft = document.getElementById("catFadeLeft");
+  const fadeRight = document.getElementById("catFadeRight");
+  const scrollControls = document.getElementById("catScrollControls");
+  const leftBtn = document.getElementById("catScrollLeftBtn");
+  const rightBtn = document.getElementById("catScrollRightBtn");
+  const toggleBtn = document.getElementById("catExpandToggleBtn");
+  const toggleText = document.getElementById("catExpandToggleText");
+  const toggleIcon = document.getElementById("catExpandToggleIcon");
+  if (!rail || !wrapper) return;
+
+  const updateRailState = () => {
+    const isExpanded = wrapper.classList.contains("is-expanded");
+    if (isExpanded) {
+      if (fadeLeft) fadeLeft.style.opacity = "0";
+      if (fadeRight) fadeRight.style.opacity = "0";
+      return;
+    }
+
+    const maxScroll = Math.max(0, rail.scrollWidth - rail.clientWidth);
+    const current = rail.scrollLeft;
+    const atStart = current <= 4;
+    const atEnd = current >= maxScroll - 4;
+
+    if (fadeLeft) fadeLeft.style.opacity = atStart ? "0" : "1";
+    if (fadeRight) fadeRight.style.opacity = atEnd || maxScroll === 0 ? "0" : "1";
+    if (leftBtn) leftBtn.disabled = atStart;
+    if (rightBtn) rightBtn.disabled = atEnd || maxScroll === 0;
+  };
+
+  if (leftBtn) {
+    leftBtn.addEventListener("click", () => {
+      rail.scrollBy({ left: -320, behavior: "smooth" });
+    });
+  }
+
+  if (rightBtn) {
+    rightBtn.addEventListener("click", () => {
+      rail.scrollBy({ left: 320, behavior: "smooth" });
+    });
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener("click", () => {
+      const expanded = wrapper.classList.toggle("is-expanded");
+      toggleBtn.setAttribute("aria-expanded", String(expanded));
+      if (toggleText) toggleText.textContent = expanded ? "Ringkas" : "Lihat Semua";
+      if (toggleIcon) toggleIcon.classList.toggle("rotate-180", expanded);
+      if (scrollControls) {
+        scrollControls.classList.toggle("sm:flex", !expanded);
+        scrollControls.classList.toggle("sm:hidden", expanded);
+      }
+      requestAnimationFrame(updateRailState);
+    });
+  }
+
+  rail.addEventListener("scroll", updateRailState, { passive: true });
+  window.addEventListener("resize", updateRailState, { passive: true });
+  requestAnimationFrame(updateRailState);
 }
 
 /**
@@ -2438,9 +2523,11 @@ function scrollToCatalogSection() {
 
 function selectCategory(categoryName) {
   const categoryBtns = document.querySelectorAll(".category-tab-btn");
+  let activeBtn = null;
   categoryBtns.forEach((btn) => {
     if (btn.getAttribute("data-category") === categoryName) {
       btn.classList.add("active");
+      activeBtn = btn;
     } else {
       btn.classList.remove("active");
     }
@@ -2449,6 +2536,7 @@ function selectCategory(categoryName) {
   activeCategory = categoryName;
   currentPage = 1;
   renderProducts();
+  if (activeBtn) scrollCategoryPillIntoView(activeBtn);
   scrollToCatalogSection();
 }
 
