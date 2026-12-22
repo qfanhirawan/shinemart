@@ -1919,8 +1919,7 @@ async function handleSaveEditedProduct(event) {
     }
 
     selectedProductEditFile = null;
-    const promoLabel = promoType !== "none" ? " dan status promo diaktifkan" : "";
-    showAdminToast(`Produk "${name}" berhasil diperbarui${promoLabel}!`, "success");
+    showAdminToast(`Produk "${name}" berhasil diperbarui!`, "success");
     closeEditProductModal();
     applyAdminProductsFilter();
     renderPromoMonitoringSection();
