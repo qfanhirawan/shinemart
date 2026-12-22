@@ -95,7 +95,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Custom Styles System -->
-  <link rel="stylesheet" href="css/styles.css?v=2.2">
+  <link rel="stylesheet" href="css/styles.css?v=2.3">
 </head>
 
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-[#ff66c4] selection:text-white">
@@ -238,223 +238,154 @@
     </div>
   </section>
 
-  <!-- ================= CATEGORY GRID ================= -->
-  <section class="py-8 px-4 max-w-7xl mx-auto">
-    <div class="flex items-center justify-between mb-6">
-      <div>
-        <h2 class="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight">Kategori Produk</h2>
-        <p class="text-xs md:text-sm text-slate-500">Pilih kategori untuk memfilter produk katalog <span class="sm:hidden text-[#0077d6] font-semibold">(geser kanan 👉)</span></p>
+  <!-- ================= CATEGORY PILL RAIL ================= -->
+  <section id="categorySection" class="py-3.5 sm:py-4 px-4 max-w-7xl mx-auto">
+    <div class="flex items-center justify-between gap-3 mb-2.5">
+      <div class="flex items-center gap-2 min-w-0">
+        <h2 class="text-sm sm:text-base font-extrabold text-slate-800 tracking-tight">Kategori</h2>
+        <span class="text-[11px] font-bold text-slate-500 bg-slate-200/70 px-2 py-0.5 rounded-full">16</span>
       </div>
-      <span class="text-xs font-bold text-[#0077d6] bg-sky-50 px-3 py-1 rounded-full border border-sky-100">16 Kategori</span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div id="catScrollControls" class="hidden sm:flex items-center gap-1">
+          <button type="button" id="catScrollLeftBtn" class="category-nav-btn" aria-label="Geser kategori ke kiri">
+            <i class="fas fa-chevron-left"></i>
+          </button>
+          <button type="button" id="catScrollRightBtn" class="category-nav-btn" aria-label="Geser kategori ke kanan">
+            <i class="fas fa-chevron-right"></i>
+          </button>
+        </div>
+        <button type="button" id="catExpandToggleBtn" aria-expanded="false"
+          class="inline-flex items-center gap-1 text-xs font-semibold text-[#0077d6] hover:text-[#005fa8] bg-sky-50 hover:bg-sky-100/80 border border-sky-200/70 px-2.5 py-1 rounded-full transition cursor-pointer">
+          <span id="catExpandToggleText">Lihat Semua</span>
+          <i id="catExpandToggleIcon" class="fas fa-chevron-down text-[10px] transition-transform duration-200"></i>
+        </button>
+      </div>
     </div>
 
-    <!-- Category Buttons: 1 Baris Horizontal Slider di Mobile, Grid di Desktop -->
-    <div class="flex overflow-x-auto pb-3 scrollbar-none sm:grid sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-5 gap-3 -mx-4 px-4 sm:mx-0 sm:px-0">
+    <div id="categoryRailWrapper" class="relative category-rail-wrapper">
+      <div id="catFadeLeft" class="category-rail-fade category-rail-fade-left opacity-0"></div>
+      <div id="catFadeRight" class="category-rail-fade category-rail-fade-right"></div>
 
-      <!-- Semua -->
-      <button data-category="all"
-        class="category-tab-btn category-card active p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-sky-100 text-[#0077d6] flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-th-large"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800">Semua Produk</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-all">0</span>
-        </div>
-      </button>
+      <div id="categoryRail" class="flex items-center gap-2 overflow-x-auto scrollbar-none py-1 scroll-smooth">
+        <!-- Semua -->
+        <button type="button" data-category="all" title="Semua Produk" class="category-tab-btn category-pill active">
+          <span class="category-pill-icon bg-sky-100 text-[#0077d6]"><i class="fas fa-th-large"></i></span>
+          <span class="category-pill-label">Semua Produk</span>
+          <span class="category-pill-count" id="count-all">0</span>
+        </button>
 
-      <!-- 1. Bumbu & Rempah -->
-      <button data-category="bumbu & rempah"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-mortar-pestle"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Bumbu & Rempah">Bumbu & Rempah</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-bumbu-rempah">0</span>
-        </div>
-      </button>
+        <!-- 1. Bumbu & Rempah -->
+        <button type="button" data-category="bumbu & rempah" title="Bumbu & Rempah" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-amber-100 text-amber-700"><i class="fas fa-mortar-pestle"></i></span>
+          <span class="category-pill-label">Bumbu &amp; Rempah</span>
+          <span class="category-pill-count" id="count-bumbu-rempah">0</span>
+        </button>
 
-      <!-- 2. Frozen Food -->
-      <button data-category="frozen food"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-cyan-100 text-cyan-700 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-snowflake"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Frozen Food">Frozen Food</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-frozen-food">0</span>
-        </div>
-      </button>
+        <!-- 2. Frozen Food -->
+        <button type="button" data-category="frozen food" title="Frozen Food" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-cyan-100 text-cyan-700"><i class="fas fa-snowflake"></i></span>
+          <span class="category-pill-label">Frozen Food</span>
+          <span class="category-pill-count" id="count-frozen-food">0</span>
+        </button>
 
-      <!-- 3. Kebersihan Rumah -->
-      <button data-category="kebersihan rumah"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-broom"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Kebersihan Rumah">Kebersihan Rumah</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-kebersihan-rumah">0</span>
-        </div>
-      </button>
+        <!-- 3. Kebersihan Rumah -->
+        <button type="button" data-category="kebersihan rumah" title="Kebersihan Rumah" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-emerald-100 text-emerald-700"><i class="fas fa-broom"></i></span>
+          <span class="category-pill-label">Kebersihan Rumah</span>
+          <span class="category-pill-count" id="count-kebersihan-rumah">0</span>
+        </button>
 
-      <!-- 4. Makanan Kaleng & Olahan -->
-      <button data-category="makanan kaleng & olahan"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-orange-100 text-orange-700 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-fish"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Makanan Kaleng & Olahan">Makanan Kaleng</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-makanan-kaleng-olahan">0</span>
-        </div>
-      </button>
+        <!-- 4. Makanan Kaleng & Olahan -->
+        <button type="button" data-category="makanan kaleng & olahan" title="Makanan Kaleng & Olahan" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-orange-100 text-orange-700"><i class="fas fa-fish"></i></span>
+          <span class="category-pill-label">Makanan Kaleng</span>
+          <span class="category-pill-count" id="count-makanan-kaleng-olahan">0</span>
+        </button>
 
-      <!-- 5. Makanan Ringan & Snack -->
-      <button data-category="makanan ringan & snack"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-pink-100 text-[#ff66c4] flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-cookie-bite"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Makanan Ringan & Snack">Snack & Ringan</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-makanan-ringan-snack">0</span>
-        </div>
-      </button>
+        <!-- 5. Makanan Ringan & Snack -->
+        <button type="button" data-category="makanan ringan & snack" title="Makanan Ringan & Snack" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-pink-100 text-[#ff66c4]"><i class="fas fa-cookie-bite"></i></span>
+          <span class="category-pill-label">Snack &amp; Ringan</span>
+          <span class="category-pill-count" id="count-makanan-ringan-snack">0</span>
+        </button>
 
-      <!-- 6. Mi, Pasta & Makanan Instan -->
-      <button data-category="mi, pasta & makanan instan"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-bowl-food"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Mi, Pasta & Makanan Instan">Mi & Makanan Instan</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-mi-pasta-makanan-instan">0</span>
-        </div>
-      </button>
+        <!-- 6. Mi, Pasta & Makanan Instan -->
+        <button type="button" data-category="mi, pasta & makanan instan" title="Mi, Pasta & Makanan Instan" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-amber-100 text-amber-800"><i class="fas fa-bowl-food"></i></span>
+          <span class="category-pill-label">Mi &amp; Instan</span>
+          <span class="category-pill-count" id="count-mi-pasta-makanan-instan">0</span>
+        </button>
 
-      <!-- 7. Minuman -->
-      <button data-category="minuman"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-sky-100 text-[#0077d6] flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-glass-water"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Minuman">Minuman</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-minuman">0</span>
-        </div>
-      </button>
+        <!-- 7. Minuman -->
+        <button type="button" data-category="minuman" title="Minuman" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-sky-100 text-[#0077d6]"><i class="fas fa-glass-water"></i></span>
+          <span class="category-pill-label">Minuman</span>
+          <span class="category-pill-count" id="count-minuman">0</span>
+        </button>
 
-      <!-- 8. Obat & Kesehatan -->
-      <button data-category="obat & kesehatan"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-red-100 text-red-600 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-prescription-bottle-medical"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Obat & Kesehatan">Obat & Kesehatan</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-obat-kesehatan">0</span>
-        </div>
-      </button>
+        <!-- 8. Obat & Kesehatan -->
+        <button type="button" data-category="obat & kesehatan" title="Obat & Kesehatan" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-red-100 text-red-600"><i class="fas fa-prescription-bottle-medical"></i></span>
+          <span class="category-pill-label">Obat &amp; Kesehatan</span>
+          <span class="category-pill-count" id="count-obat-kesehatan">0</span>
+        </button>
 
-      <!-- 9. Perawatan Pribadi -->
-      <button data-category="perawatan pribadi"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-spa"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Perawatan Pribadi">Perawatan Pribadi</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-perawatan-pribadi">0</span>
-        </div>
-      </button>
+        <!-- 9. Perawatan Pribadi -->
+        <button type="button" data-category="perawatan pribadi" title="Perawatan Pribadi" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-purple-100 text-purple-700"><i class="fas fa-spa"></i></span>
+          <span class="category-pill-label">Perawatan Pribadi</span>
+          <span class="category-pill-count" id="count-perawatan-pribadi">0</span>
+        </button>
 
-      <!-- 10. Perawatan Rumah -->
-      <button data-category="perawatan rumah"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-pump-soap"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Perawatan Rumah">Perawatan Rumah</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-perawatan-rumah">0</span>
-        </div>
-      </button>
+        <!-- 10. Perawatan Rumah -->
+        <button type="button" data-category="perawatan rumah" title="Perawatan Rumah" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-teal-100 text-teal-700"><i class="fas fa-pump-soap"></i></span>
+          <span class="category-pill-label">Perawatan Rumah</span>
+          <span class="category-pill-count" id="count-perawatan-rumah">0</span>
+        </button>
 
-      <!-- 11. Perlengkapan Rumah Tangga -->
-      <button data-category="perlengkapan rumah tangga"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-kitchen-set"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Perlengkapan Rumah Tangga">Alat Rumah Tangga</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-perlengkapan-rumah-tangga">0</span>
-        </div>
-      </button>
+        <!-- 11. Perlengkapan Rumah Tangga -->
+        <button type="button" data-category="perlengkapan rumah tangga" title="Perlengkapan Rumah Tangga" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-indigo-100 text-indigo-700"><i class="fas fa-kitchen-set"></i></span>
+          <span class="category-pill-label">Alat Rumah Tangga</span>
+          <span class="category-pill-count" id="count-perlengkapan-rumah-tangga">0</span>
+        </button>
 
-      <!-- 12. Rokok & Tembakau -->
-      <button data-category="rokok & tembakau"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-stone-200 text-stone-700 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-smoking"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Rokok & Tembakau">Rokok & Tembakau</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-rokok-tembakau">0</span>
-        </div>
-      </button>
+        <!-- 12. Rokok & Tembakau -->
+        <button type="button" data-category="rokok & tembakau" title="Rokok & Tembakau" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-stone-200 text-stone-700"><i class="fas fa-smoking"></i></span>
+          <span class="category-pill-label">Rokok &amp; Tembakau</span>
+          <span class="category-pill-count" id="count-rokok-tembakau">0</span>
+        </button>
 
-      <!-- 13. Sembako -->
-      <button data-category="sembako"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-yellow-100 text-yellow-800 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-wheat-awn"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Sembako">Sembako</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-sembako">0</span>
-        </div>
-      </button>
+        <!-- 13. Sembako -->
+        <button type="button" data-category="sembako" title="Sembako" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-yellow-100 text-yellow-800"><i class="fas fa-wheat-awn"></i></span>
+          <span class="category-pill-label">Sembako</span>
+          <span class="category-pill-count" id="count-sembako">0</span>
+        </button>
 
-      <!-- 14. Susu & Produk Bayi -->
-      <button data-category="susu & produk bayi"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-pink-100 text-pink-700 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-baby"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Susu & Produk Bayi">Susu & Bayi</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-susu-produk-bayi">0</span>
-        </div>
-      </button>
+        <!-- 14. Susu & Produk Bayi -->
+        <button type="button" data-category="susu & produk bayi" title="Susu & Produk Bayi" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-pink-100 text-pink-700"><i class="fas fa-baby"></i></span>
+          <span class="category-pill-label">Susu &amp; Bayi</span>
+          <span class="category-pill-count" id="count-susu-produk-bayi">0</span>
+        </button>
 
-      <!-- 15. Tisu & Produk Kertas -->
-      <button data-category="tisu & produk kertas"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-scroll"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Tisu & Produk Kertas">Tisu & Kertas</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-tisu-produk-kertas">0</span>
-        </div>
-      </button>
+        <!-- 15. Tisu & Produk Kertas -->
+        <button type="button" data-category="tisu & produk kertas" title="Tisu & Produk Kertas" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-slate-100 text-slate-600"><i class="fas fa-scroll"></i></span>
+          <span class="category-pill-label">Tisu &amp; Kertas</span>
+          <span class="category-pill-count" id="count-tisu-produk-kertas">0</span>
+        </button>
 
-      <!-- 16. Umum -->
-      <button data-category="umum"
-        class="category-tab-btn category-card p-3.5 rounded-2xl flex items-center gap-3 text-left cursor-pointer">
-        <div class="w-11 h-11 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center text-lg shrink-0">
-          <i class="fas fa-box-open"></i>
-        </div>
-        <div class="min-w-0 flex-1">
-          <span class="text-xs font-bold block truncate text-slate-800" title="Umum">Umum</span>
-          <span class="text-[11px] text-slate-400 font-medium" id="count-umum">0</span>
-        </div>
-      </button>
-
+        <!-- 16. Umum -->
+        <button type="button" data-category="umum" title="Umum" class="category-tab-btn category-pill">
+          <span class="category-pill-icon bg-blue-100 text-blue-700"><i class="fas fa-box-open"></i></span>
+          <span class="category-pill-label">Umum</span>
+          <span class="category-pill-count" id="count-umum">0</span>
+        </button>
+      </div>
     </div>
   </section>
 
@@ -1006,7 +937,7 @@
   </div>
 
   <!-- Application Logic JavaScript Khusus Pengunjung -->
-  <script src="js/app.js?v=4.0"></script>
+  <script src="js/app.js?v=4.1"></script>
 </body>
 
 </html>
