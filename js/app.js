@@ -853,6 +853,123 @@ function normalizeExactName(value) {
   return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+function isCatalogDefaultImageUrl(url) {
+  const s = String(url || "").trim().toLowerCase();
+  if (!s || s === "-" || s === "null" || s === "undefined") return true;
+  if (s.includes("photo-1542838132-92c53300491e")) return true;
+  if (s.includes("via.placeholder.com") || s.includes("placehold.co")) return true;
+  return false;
+}
+
+const POS_CATALOG_ABBREV_MAP = {
+  klg: "kaleng", btl: "botol", pch: "pouch", bks: "bungkus", sbl: "sambal",
+  smbl: "sambal", sambl: "sambal", sardine: "sarden", sardines: "sarden",
+  tpng: "tepung", trgu: "terigu", liq: "liquid", dtrgnt: "detergent",
+  detergen: "detergent", gr: "g", gram: "g", ltr: "l", liter: "l",
+  btg: "batang", chng: "change", doub: "double", jgg: "jagung", bkr: "bakar",
+  formla: "formula", grnier: "garnier", fm: "foam", hlo: "hello",
+  vslne: "vaseline", lot: "lotion", krk: "kiriko", sdaap: "sedaap",
+  mi: "mie", ppsodnt: "pepsodent", grensft: "greensoft",
+  strw: "strawberry", spry: "spray", swet: "sweet",
+  orig: "original", ori: "original", chkn: "chicken", spcy: "spicy",
+  pds: "pedas", mns: "manis", kcp: "kecap", mnyk: "minyak",
+  tisue: "tissue", tisu: "tissue", act: "active", lmn: "lemon"
+};
+
+function canonicalizeCatalogMatchInfo(raw) {
+  let s = String(raw || "").toLowerCase();
+  s = s.replace(/\(\s*seq\s*\d+\s*\)/g, " ");
+  s = s.replace(/\bsz\.?\s*\d+(?:[.,]\d+)?/g, " ");
+  s = s.replace(/\bs\/g\b/g, " sikat gigi ");
+  s = s.replace(/\bf\/ts?\b/g, " facial tissue ");
+  s = s.replace(/\bn\/g\b/g, " nasi goreng ");
+  s = s.replace(/\bso\s+klin\b/g, " soklin ");
+  s = s.replace(/\bm\/lmn\b/g, " mama lemon ");
+  s = s.replace(/\b\d+\s*(?:pcs?|pc|can|btl|bks)?\s*[x×]\s*(\d+(?:[.,]\d+)?\s*(?:kg|gr|gram|g|ml|ltr|liter|l))\b/g, " $1 ");
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*(kg|gr|gram|g|ml|ltr|liter|l|cm|mm)\b/g, (_, num, u) => {
+    const nu = (u === "gr" || u === "gram") ? "g" : (u === "ltr" || u === "liter") ? "l" : u;
+    return ` ${num.replace(",", ".")}${nu} `;
+  });
+  s = s.replace(/(\d+)\s*(?:'s|s|pcs?|batang|btg|bungkus|bks)\b/g, " $1pcs ");
+  s = s.replace(/([a-z])(\d)/g, "$1 $2");
+
+  const rawTokens = s.split(/[^a-z0-9.]+/).filter(Boolean);
+  const tokens = [];
+  const measures = new Set();
+  const stopWords = new Set([
+    "pcs", "pc", "new", "botol", "pouch", "kaleng", "kotak", "tetra", "gt",
+    "sachet", "shampoo", "shampo", "detergent", "teh", "susu", "steril", "air",
+    "mineral", "rokok", "pak", "pack", "refill", "isi", "dan", "rasa", "all", "pac"
+  ]);
+
+  for (let t of rawTokens) {
+    if (POS_CATALOG_ABBREV_MAP[t]) t = POS_CATALOG_ABBREV_MAP[t];
+    if (/^\d+(?:\.\d+)?(?:g|kg|ml|l|cm|mm)$/.test(t) || /^\d{2,4}$/.test(t)) {
+      measures.add(t);
+    }
+    if (!stopWords.has(t)) tokens.push(t);
+  }
+  return { tokens: [...new Set(tokens)], measures };
+}
+
+function parseCatalogMeasure(m) {
+  const match = String(m || "").match(/^(\d+(?:\.\d+)?)(g|kg|ml|l|cm|mm)?$/);
+  if (!match) return null;
+  let val = parseFloat(match[1]);
+  let unit = match[2] || "";
+  if (unit === "kg") { val *= 1000; unit = "g"; }
+  if (unit === "l") { val *= 1000; unit = "ml"; }
+  return { val, unit };
+}
+
+function hasCatalogMeasureConflict(mA, mB) {
+  if (!mA || !mB || mA.size === 0 || mB.size === 0) return false;
+  const parsedA = [...mA].map(parseCatalogMeasure).filter(Boolean);
+  const parsedB = [...mB].map(parseCatalogMeasure).filter(Boolean);
+  for (const a of parsedA) {
+    for (const b of parsedB) {
+      if (Math.abs(a.val - b.val) < 0.01 && (!a.unit || !b.unit || a.unit === b.unit)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function catalogTokenSimilarity(tA, tB) {
+  if (tA === tB) return 1.0;
+  const [shortT, longT] = tA.length <= tB.length ? [tA, tB] : [tB, tA];
+  if (shortT.length >= 4 && shortT[0] === longT[0] && !/\d/.test(shortT) && !/\d/.test(longT)) {
+    let i = 0;
+    for (let j = 0; j < longT.length && i < shortT.length; j++) {
+      if (shortT[i] === longT[j]) i++;
+    }
+    if (i === shortT.length && shortT.length / longT.length >= 0.55) return 0.85;
+  }
+  return 0;
+}
+
+function scoreCatalogNameMatch(infoA, infoB) {
+  if (hasCatalogMeasureConflict(infoA.measures, infoB.measures)) return 0;
+  if (infoA.tokens.length < 2 || infoB.tokens.length < 2) return 0;
+  let matchedA = 0;
+  for (const a of infoA.tokens) {
+    let best = 0;
+    for (const b of infoB.tokens) best = Math.max(best, catalogTokenSimilarity(a, b));
+    matchedA += best;
+  }
+  let matchedB = 0;
+  for (const b of infoB.tokens) {
+    let best = 0;
+    for (const a of infoA.tokens) best = Math.max(best, catalogTokenSimilarity(b, a));
+    matchedB += best;
+  }
+  const precision = matchedA / infoA.tokens.length;
+  const recall = matchedB / infoB.tokens.length;
+  if (precision < 0.65 || recall < 0.65) return 0;
+  return (2 * precision * recall) / (precision + recall);
+}
+
 function getDefaultPosBaseUnit(posProd) {
   const units = Array.isArray(posProd?.units) ? posProd.units : [];
   return (
@@ -984,14 +1101,18 @@ function buildMergedCatalogList(rawCatalogRows, posIndex) {
   const pickUnclaimedRow = (candidates, usedCatalogIds) => {
     if (!Array.isArray(candidates) || candidates.length === 0) return null;
     let firstUnclaimed = null;
+    let firstWithAnyImg = null;
     for (const row of candidates) {
       const rowId = String(row.id ?? "");
       if (rowId && usedCatalogIds.has(rowId)) continue;
       if (!firstUnclaimed) firstUnclaimed = row;
       const img = String(row.image_url || row.imageUrl || row.image || "").trim();
-      if (img) return row;
+      if (img) {
+        if (!isCatalogDefaultImageUrl(img)) return row;
+        if (!firstWithAnyImg) firstWithAnyImg = row;
+      }
     }
-    return firstUnclaimed;
+    return firstWithAnyImg || firstUnclaimed;
   };
 
   // Opsi A (Strict 1:1): sumber daftar utama = produk AKTIF di POS CAB-01 (deduplikasi SKU)
@@ -1068,6 +1189,54 @@ function buildMergedCatalogList(rawCatalogRows, posIndex) {
       entry.matchedUnit = getDefaultPosBaseUnit(entry.posProd);
       const rowId = String(hit.id ?? "");
       if (rowId) usedCatalogIds.add(rowId);
+    }
+  }
+
+  // Pass 3: pencocokan nama ternormalisasi/singkatan ketat (mis. "sz. 15", "20x500gr", "KLG/BTL")
+  const unclaimedCatalogInfos = [];
+  for (const row of safeCatalog) {
+    if (!row || typeof row !== "object") continue;
+    const rowId = String(row.id ?? "");
+    if (rowId && usedCatalogIds.has(rowId)) continue;
+    unclaimedCatalogInfos.push({
+      row,
+      rowId,
+      hasRealImg: !isCatalogDefaultImageUrl(row.image_url || row.imageUrl || row.image),
+      hasBarcode: Boolean(String(row.barcode || "").trim()),
+      info: canonicalizeCatalogMatchInfo(row.name)
+    });
+  }
+
+  if (unclaimedCatalogInfos.length > 0) {
+    const fuzzyPairs = [];
+    for (const entry of activePosEntries) {
+      if (entry.matchedCat) continue;
+      const posProd = entry.posProd;
+      const posHasBarcode = Boolean(
+        String(posProd.base_barcode || "").trim() ||
+        (Array.isArray(posProd.units) && posProd.units.some((u) => String(u?.barcode || "").trim()))
+      );
+      const posInfo = canonicalizeCatalogMatchInfo(posProd.product_name);
+      for (const catMeta of unclaimedCatalogInfos) {
+        const sc = scoreCatalogNameMatch(posInfo, catMeta.info);
+        if (sc < 0.72) continue;
+        // Guard anti-false-positive: jika katalog sudah punya barcode sedangkan POS kosong, wajib skor tinggi
+        if (catMeta.hasBarcode && !posHasBarcode && sc < 0.90) continue;
+        fuzzyPairs.push({ sc, entry, catMeta });
+      }
+    }
+
+    fuzzyPairs.sort((a, b) => {
+      if (Math.abs(b.sc - a.sc) > 0.001) return b.sc - a.sc;
+      return Number(b.catMeta.hasRealImg) - Number(a.catMeta.hasRealImg);
+    });
+
+    for (const pair of fuzzyPairs) {
+      if (pair.entry.matchedCat) continue;
+      if (pair.catMeta.rowId && usedCatalogIds.has(pair.catMeta.rowId)) continue;
+      pair.entry.matchedCat = pair.catMeta.row;
+      pair.entry.matchedUnit = getDefaultPosBaseUnit(pair.entry.posProd);
+      if (pair.catMeta.rowId) usedCatalogIds.add(pair.catMeta.rowId);
     }
   }
 
