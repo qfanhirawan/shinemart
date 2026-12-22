@@ -2596,117 +2596,151 @@
           </div>
         </div>
 
-        <div>
-          <label class="block font-bold text-slate-700 mb-1">URL Gambar Banner Kiri (Rasio Tegak ~3:4 / Poster) <span class="text-pink-500">*</span></label>
-          <input type="text" id="sectionBannerUrlInput" required placeholder="https://... (Google Drive / Direct URL)"
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="block font-bold text-slate-700">Gambar Kategori / Promo Sisi Kiri (PNG Transparan Didukung) <span class="text-pink-500">*</span></label>
+            <span class="text-[10px] text-slate-400">Maks. 5 MB (PNG, WebP, JPG)</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <label for="sectionBannerFileInput"
+              class="flex-1 py-2.5 px-3 bg-sky-50/70 hover:bg-sky-50 border border-dashed border-[#38b6ff] rounded-xl flex items-center justify-center gap-2 cursor-pointer transition text-[#0077d6]">
+              <i class="fas fa-cloud-arrow-up text-sm"></i>
+              <span id="sectionBannerFileLabel" class="font-bold truncate">Pilih / Upload Gambar PNG (Transparan Didukung)</span>
+            </label>
+            <input type="file" id="sectionBannerFileInput" accept="image/png,image/webp,image/jpeg,image/*" class="hidden" onchange="handleSectionBannerFileSelected(this)">
+            <button type="button" id="btnClearSectionBannerFile" onclick="clearSectionBannerFile()"
+              class="hidden px-3 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-[11px] border border-rose-200 transition shrink-0"
+              title="Batalkan file terpilih">
+              <i class="fas fa-times"></i>
+            </button>
+          </div>
+
+          <input type="text" id="sectionBannerUrlInput" placeholder="Atau tempel URL gambar (PNG/JPG/Google Drive)"
             oninput="updateSectionBannerPreview(this.value)"
-            class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 outline-none focus:border-[#38b6ff] focus:bg-white transition">
+            class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 outline-none focus:border-[#38b6ff] focus:bg-white transition">
         </div>
 
-        <!-- Pratinjau Banner Kiri -->
-        <div class="flex items-center gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-200">
-          <div class="w-16 h-20 rounded-xl bg-slate-200 overflow-hidden shrink-0 border border-slate-300">
-            <img id="sectionBannerPreviewImg" src="https://images.unsplash.com/photo-1542838132-92c53300491e?w=800" alt="Preview" class="w-full h-full object-cover">
+        <!-- Pratinjau Artwork Kiri di Atas Warna Solid -->
+        <div id="sectionBannerPreviewBox" class="flex items-center gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+          <div id="sectionBannerPreviewStage" class="w-20 h-24 rounded-xl flex items-center justify-center p-1.5 shrink-0 border border-slate-200/70 transition-colors duration-300" style="background-color: #0077D6;">
+            <img id="sectionBannerPreviewImg" src="https://images.unsplash.com/photo-1542838132-92c53300491e?w=800" alt="Preview" class="w-full h-full object-contain">
           </div>
           <div class="text-[11px] text-slate-500">
-            <span class="font-bold text-slate-800 block">Pratinjau Banner Kiri</span>
-            <span>Banner ini akan tampil tegak di sisi paling kiri slider produk.</span>
+            <span class="font-bold text-slate-800 block">Pratinjau Gambar Sisi Kiri</span>
+            <span>File <strong>PNG transparan</strong> akan langsung menyatu di atas warna solid seksi tanpa bingkai kotak.</span>
           </div>
         </div>
 
-        <!-- Pengaturan Warna Latar & Gradasi Seksi -->
+        <!-- Pengaturan Warna Latar Solid Tegas Seksi -->
         <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
           <div class="flex items-center justify-between">
             <label class="block font-bold text-slate-700">
-              <i class="fas fa-palette text-[#38b6ff] mr-1"></i> Tema Gradasi Background Seksi
+              <i class="fas fa-palette text-[#38b6ff] mr-1"></i> Warna Background Seksi (Solid Tegas)
             </label>
-            <span class="text-[10px] text-slate-400 font-medium">Bisa otomatis atau pilih sendiri</span>
+            <span class="text-[10px] text-slate-400 font-medium">Tanpa gradasi, warna tegas &amp; bersih</span>
           </div>
 
-          <!-- Pilihan Warna Radio / Swatch -->
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <!-- Pilihan Warna Radio / Swatch Solid -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <!-- Auto -->
             <label class="cursor-pointer border-2 border-[#38b6ff] rounded-xl p-2 flex items-center gap-2 bg-white transition relative" id="labelThemeAuto">
-              <input type="radio" name="sectionThemeRadio" value="auto" checked onchange="handleSectionThemeChange('auto')" class="accent-[#38b6ff]">
+              <input type="radio" name="sectionThemeRadio" value="auto" checked onchange="handleSectionThemeChange('auto')" class="accent-[#0077D6]">
               <div class="flex flex-col">
-                <span class="text-[11px] font-bold text-slate-800 flex items-center gap-1">
-                  🪄 Otomatis
-                </span>
-                <span class="text-[9px] text-slate-400">Ikuti warna banner</span>
+                <span class="text-[11px] font-bold text-slate-800 leading-tight">Otomatis</span>
+                <span class="text-[9px] text-slate-400">Solid default</span>
               </div>
             </label>
 
             <!-- Sky Blue -->
-            <label class="cursor-pointer border rounded-xl p-2 flex items-center gap-2 bg-white hover:border-[#38b6ff] transition" id="labelThemeSky">
-              <input type="radio" name="sectionThemeRadio" value="sky" onchange="handleSectionThemeChange('sky')" class="accent-[#38b6ff]">
+            <label class="cursor-pointer border border-slate-200 rounded-xl p-2 flex items-center gap-2 bg-white hover:border-[#0077D6] transition" id="labelThemeSky">
+              <input type="radio" name="sectionThemeRadio" value="sky" onchange="handleSectionThemeChange('sky')" class="accent-[#0077D6]">
               <div class="flex items-center gap-1.5">
-                <div class="w-4 h-4 rounded-full bg-gradient-to-tr from-sky-400 to-blue-600 shadow-sm shrink-0"></div>
-                <span class="text-[11px] font-bold text-slate-800">Biru Sky</span>
+                <div class="w-4 h-4 rounded-full shadow-sm shrink-0" style="background:#0077D6;"></div>
+                <span class="text-[11px] font-bold text-slate-800">Biru</span>
               </div>
             </label>
 
             <!-- Berry Pink -->
-            <label class="cursor-pointer border rounded-xl p-2 flex items-center gap-2 bg-white hover:border-pink-500 transition" id="labelThemePink">
-              <input type="radio" name="sectionThemeRadio" value="pink" onchange="handleSectionThemeChange('pink')" class="accent-pink-500">
+            <label class="cursor-pointer border border-slate-200 rounded-xl p-2 flex items-center gap-2 bg-white hover:border-[#D91E63] transition" id="labelThemePink">
+              <input type="radio" name="sectionThemeRadio" value="pink" onchange="handleSectionThemeChange('pink')" class="accent-[#D91E63]">
               <div class="flex items-center gap-1.5">
-                <div class="w-4 h-4 rounded-full bg-gradient-to-tr from-pink-400 to-rose-600 shadow-sm shrink-0"></div>
-                <span class="text-[11px] font-bold text-slate-800">Pink Berry</span>
+                <div class="w-4 h-4 rounded-full shadow-sm shrink-0" style="background:#D91E63;"></div>
+                <span class="text-[11px] font-bold text-slate-800">Pink</span>
               </div>
             </label>
 
             <!-- Fresh Emerald -->
-            <label class="cursor-pointer border rounded-xl p-2 flex items-center gap-2 bg-white hover:border-emerald-500 transition" id="labelThemeEmerald">
-              <input type="radio" name="sectionThemeRadio" value="emerald" onchange="handleSectionThemeChange('emerald')" class="accent-emerald-500">
+            <label class="cursor-pointer border border-slate-200 rounded-xl p-2 flex items-center gap-2 bg-white hover:border-[#0D7A52] transition" id="labelThemeEmerald">
+              <input type="radio" name="sectionThemeRadio" value="emerald" onchange="handleSectionThemeChange('emerald')" class="accent-[#0D7A52]">
               <div class="flex items-center gap-1.5">
-                <div class="w-4 h-4 rounded-full bg-gradient-to-tr from-emerald-400 to-teal-600 shadow-sm shrink-0"></div>
-                <span class="text-[11px] font-bold text-slate-800">Mint Hijau</span>
+                <div class="w-4 h-4 rounded-full shadow-sm shrink-0" style="background:#0D7A52;"></div>
+                <span class="text-[11px] font-bold text-slate-800">Hijau</span>
               </div>
             </label>
 
-            <!-- Warm Sunset -->
-            <label class="cursor-pointer border rounded-xl p-2 flex items-center gap-2 bg-white hover:border-orange-500 transition" id="labelThemeOrange">
-              <input type="radio" name="sectionThemeRadio" value="orange" onchange="handleSectionThemeChange('orange')" class="accent-orange-500">
+            <!-- Warm Orange -->
+            <label class="cursor-pointer border border-slate-200 rounded-xl p-2 flex items-center gap-2 bg-white hover:border-[#D95B00] transition" id="labelThemeOrange">
+              <input type="radio" name="sectionThemeRadio" value="orange" onchange="handleSectionThemeChange('orange')" class="accent-[#D95B00]">
               <div class="flex items-center gap-1.5">
-                <div class="w-4 h-4 rounded-full bg-gradient-to-tr from-orange-400 to-amber-600 shadow-sm shrink-0"></div>
-                <span class="text-[11px] font-bold text-slate-800">Sunset Oranye</span>
+                <div class="w-4 h-4 rounded-full shadow-sm shrink-0" style="background:#D95B00;"></div>
+                <span class="text-[11px] font-bold text-slate-800">Oranye</span>
               </div>
             </label>
 
             <!-- Royal Purple -->
-            <label class="cursor-pointer border rounded-xl p-2 flex items-center gap-2 bg-white hover:border-purple-500 transition" id="labelThemePurple">
-              <input type="radio" name="sectionThemeRadio" value="purple" onchange="handleSectionThemeChange('purple')" class="accent-purple-500">
+            <label class="cursor-pointer border border-slate-200 rounded-xl p-2 flex items-center gap-2 bg-white hover:border-[#5B21B6] transition" id="labelThemePurple">
+              <input type="radio" name="sectionThemeRadio" value="purple" onchange="handleSectionThemeChange('purple')" class="accent-[#5B21B6]">
               <div class="flex items-center gap-1.5">
-                <div class="w-4 h-4 rounded-full bg-gradient-to-tr from-purple-400 to-indigo-600 shadow-sm shrink-0"></div>
-                <span class="text-[11px] font-bold text-slate-800">Ungu Mewah</span>
+                <div class="w-4 h-4 rounded-full shadow-sm shrink-0" style="background:#5B21B6;"></div>
+                <span class="text-[11px] font-bold text-slate-800">Ungu</span>
+              </div>
+            </label>
+
+            <!-- Cokelat Elegan -->
+            <label class="cursor-pointer border border-slate-200 rounded-xl p-2 flex items-center gap-2 bg-white hover:border-[#5A331A] transition" id="labelThemeBrown">
+              <input type="radio" name="sectionThemeRadio" value="brown" onchange="handleSectionThemeChange('brown')" class="accent-[#5A331A]">
+              <div class="flex items-center gap-1.5">
+                <div class="w-4 h-4 rounded-full shadow-sm shrink-0" style="background:#5A331A;"></div>
+                <span class="text-[11px] font-bold text-slate-800">Cokelat</span>
+              </div>
+            </label>
+
+            <!-- Merah Promo -->
+            <label class="cursor-pointer border border-slate-200 rounded-xl p-2 flex items-center gap-2 bg-white hover:border-[#B91C1C] transition" id="labelThemeRed">
+              <input type="radio" name="sectionThemeRadio" value="red" onchange="handleSectionThemeChange('red')" class="accent-[#B91C1C]">
+              <div class="flex items-center gap-1.5">
+                <div class="w-4 h-4 rounded-full shadow-sm shrink-0" style="background:#B91C1C;"></div>
+                <span class="text-[11px] font-bold text-slate-800">Merah</span>
               </div>
             </label>
 
             <!-- Custom Hex Picker -->
-            <label class="cursor-pointer border rounded-xl p-2 flex items-center gap-2 bg-white hover:border-slate-400 transition col-span-2 sm:col-span-3" id="labelThemeCustom">
+            <label class="cursor-pointer border border-slate-200 rounded-xl p-2 flex items-center gap-2 bg-white hover:border-slate-400 transition col-span-2 sm:col-span-4" id="labelThemeCustom">
               <input type="radio" name="sectionThemeRadio" value="custom" onchange="handleSectionThemeChange('custom')" class="accent-slate-700">
               <div class="flex items-center gap-2 flex-1">
                 <span class="text-[11px] font-bold text-slate-800">Warna Kustom:</span>
-                <input type="color" id="sectionCustomColorInput" value="#38b6ff" oninput="handleCustomColorInput(this.value)" class="w-7 h-6 rounded cursor-pointer border-0 bg-transparent">
-                <input type="text" id="sectionCustomColorText" value="#38b6ff" placeholder="#38b6ff" oninput="handleCustomColorInput(this.value)" class="w-24 px-2 py-0.5 text-[11px] font-mono border rounded bg-slate-50 uppercase">
+                <input type="color" id="sectionCustomColorInput" value="#5A331A" oninput="handleCustomColorInput(this.value)" class="w-7 h-6 rounded cursor-pointer border-0 bg-transparent">
+                <input type="text" id="sectionCustomColorText" value="#5A331A" placeholder="#5A331A" oninput="handleCustomColorInput(this.value)" class="w-24 px-2 py-0.5 text-[11px] font-mono border rounded bg-slate-50 uppercase">
               </div>
             </label>
           </div>
 
           <input type="hidden" id="sectionBgColorInput" value="auto">
 
-          <!-- Mini Live Preview Box -->
-          <div id="sectionThemePreviewBox" class="p-3 rounded-xl border border-sky-200 transition-all duration-300 flex items-center justify-between shadow-sm" style="background: linear-gradient(135deg, #dbeafe 0%, #eff6ff 55%, #ffffff 100%);">
+          <!-- Mini Live Preview Box (Solid) -->
+          <div id="sectionThemePreviewBox" class="p-3 rounded-xl border transition-all duration-300 flex items-center justify-between shadow-sm" style="background-color: #0077D6; border-color: #0064B5;">
             <div class="flex items-center gap-2">
-              <div id="previewBoxIcon" class="w-6 h-6 rounded-lg bg-gradient-to-tr from-[#38b6ff] to-[#0077d6] text-white flex items-center justify-center text-[10px] shadow-sm">
+              <div id="previewBoxIcon" class="w-6 h-6 rounded-lg text-white flex items-center justify-center text-[10px]" style="background: rgba(255,255,255,0.2);">
                 <i class="fas fa-fire"></i>
               </div>
               <div>
-                <span id="previewBoxText" class="text-[11px] font-bold text-slate-800 block leading-tight">Tema: Otomatis dari Banner</span>
-                <span class="text-[9px] text-slate-500">Background akan otomatis senada dengan banner</span>
+                <span id="previewBoxText" class="text-[11px] font-bold text-white block leading-tight">Tema: Biru Shinemart (#0077D6)</span>
+                <span id="previewBoxSubtext" class="text-[9px] text-white/80">Background solid tegas tanpa gradasi</span>
               </div>
             </div>
-            <button type="button" onclick="extractColorFromCurrentBannerPreview()" class="px-2.5 py-1 text-[10px] font-bold text-[#0077d6] bg-white hover:bg-sky-50 rounded-lg border border-sky-200 shadow-xs transition">
-              <i class="fas fa-eye-dropper mr-1"></i> Uji Warna Banner
+            <button type="button" onclick="extractColorFromCurrentBannerPreview()" class="px-2.5 py-1 text-[10px] font-bold text-slate-800 bg-white hover:bg-slate-100 rounded-lg shadow-xs transition shrink-0">
+              <i class="fas fa-eye-dropper mr-1"></i> Ambil Warna
             </button>
           </div>
         </div>
@@ -3397,7 +3431,7 @@
   </div>
 
   <!-- Script Khusus Admin -->
-  <script src="js/admin.js?v=5.8-save-fix"></script>
+  <script src="js/admin.js?v=5.9-solid-promo"></script>
   <script src="js/admin-orders.js"></script>
   <script src="js/admin-flyer.js?v=2.1"></script>
 

@@ -3354,52 +3354,92 @@ function renderSupabaseSectionsTable(sections) {
 }
 
 // ==============================================================================
-// PENGATURAN TEMA & GRADASI BACKGROUND SEKSI PROMO
+// PENGATURAN TEMA WARNA SOLID TEGAS SEKSI PROMO & UPLOAD PNG TRANSPARAN
 // ==============================================================================
+let selectedSectionBannerFile = null;
+
 const SECTION_THEME_CONFIGS = {
   auto: {
-    name: "Otomatis dari Banner",
-    desc: "Background akan otomatis membaca warna dominan dari gambar banner",
-    gradient: "linear-gradient(135deg, #dbeafe 0%, #eff6ff 55%, #ffffff 100%)",
-    border: "#bfdbfe",
-    iconBg: "linear-gradient(135deg, #38b6ff, #0077d6)"
+    name: "Otomatis (Solid Biru Default)",
+    desc: "Warna solid tegas default tanpa gradasi",
+    bg: "#0077D6",
+    border: "#0064B5",
+    iconBg: "rgba(255, 255, 255, 0.2)"
   },
   sky: {
-    name: "Biru Sky",
-    desc: "Gradasi biru muda elegan khas Shinemart",
-    gradient: "linear-gradient(135deg, #dbeafe 0%, #eff6ff 55%, #ffffff 100%)",
-    border: "#bfdbfe",
-    iconBg: "linear-gradient(135deg, #38b6ff, #0077d6)"
+    name: "Biru Shinemart",
+    desc: "Warna biru solid tegas khas Shinemart",
+    bg: "#0077D6",
+    border: "#0064B5",
+    iconBg: "rgba(255, 255, 255, 0.2)"
   },
   pink: {
     name: "Pink Berry",
-    desc: "Gradasi merah muda manis untuk promo spesial",
-    gradient: "linear-gradient(135deg, #fce7f3 0%, #fff1f2 55%, #ffffff 100%)",
-    border: "#fbcfe8",
-    iconBg: "linear-gradient(135deg, #ff66c4, #e043a5)"
+    desc: "Warna merah muda tegas untuk promo spesial",
+    bg: "#D91E63",
+    border: "#B81652",
+    iconBg: "rgba(255, 255, 255, 0.2)"
   },
   emerald: {
-    name: "Mint Hijau",
-    desc: "Gradasi hijau segar bernuansa alam & produk fresh",
-    gradient: "linear-gradient(135deg, #d1fae5 0%, #ecfdf5 55%, #ffffff 100%)",
-    border: "#a7f3d0",
-    iconBg: "linear-gradient(135deg, #10b981, #059669)"
+    name: "Hijau Segar",
+    desc: "Warna hijau solid untuk produk fresh & sembako",
+    bg: "#0D7A52",
+    border: "#096141",
+    iconBg: "rgba(255, 255, 255, 0.2)"
   },
   orange: {
-    name: "Sunset Oranye",
-    desc: "Gradasi oranye hangat untuk camilan & bakery",
-    gradient: "linear-gradient(135deg, #ffedd5 0%, #fffbeb 55%, #ffffff 100%)",
-    border: "#fed7aa",
-    iconBg: "linear-gradient(135deg, #f97316, #ea580c)"
+    name: "Oranye Hangat",
+    desc: "Warna oranye solid untuk camilan & bakery",
+    bg: "#D95B00",
+    border: "#B84C00",
+    iconBg: "rgba(255, 255, 255, 0.2)"
   },
   purple: {
     name: "Ungu Mewah",
-    desc: "Gradasi ungu lavender eksklusif",
-    gradient: "linear-gradient(135deg, #ede9fe 0%, #f5f3ff 55%, #ffffff 100%)",
-    border: "#ddd6fe",
-    iconBg: "linear-gradient(135deg, #8b5cf6, #6d28d9)"
+    desc: "Warna ungu solid eksklusif",
+    bg: "#5B21B6",
+    border: "#4C1D95",
+    iconBg: "rgba(255, 255, 255, 0.2)"
+  },
+  brown: {
+    name: "Cokelat Elegan",
+    desc: "Warna cokelat tua tegas ala Super Brand Day",
+    bg: "#5A331A",
+    border: "#472714",
+    iconBg: "rgba(255, 255, 255, 0.2)"
+  },
+  red: {
+    name: "Merah Promo",
+    desc: "Warna merah tegas untuk diskon besar",
+    bg: "#B91C1C",
+    border: "#991B1B",
+    iconBg: "rgba(255, 255, 255, 0.2)"
   }
 };
+
+function isDarkSolidHex(colorStr) {
+  if (!colorStr || typeof colorStr !== "string") return true;
+  const trimmed = colorStr.trim();
+  let r = 0, g = 119, b = 214;
+  const rgbMatch = trimmed.match(/rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/i);
+  if (rgbMatch) {
+    r = parseInt(rgbMatch[1], 10);
+    g = parseInt(rgbMatch[2], 10);
+    b = parseInt(rgbMatch[3], 10);
+  } else if (trimmed.startsWith("#")) {
+    let c = trimmed.slice(1);
+    if (c.length === 3) c = c.split("").map((x) => x + x).join("");
+    const num = parseInt(c, 16);
+    if (!isNaN(num)) {
+      r = (num >> 16) & 255;
+      g = (num >> 8) & 255;
+      b = num & 255;
+    }
+  } else {
+    return true;
+  }
+  return ((r * 299 + g * 587 + b * 114) / 1000) < 155;
+}
 
 function hexToRgbaHelper(hex, alpha = 1) {
   if (!hex || typeof hex !== 'string') return `rgba(56, 182, 255, ${alpha})`;
@@ -3416,52 +3456,83 @@ function hexToRgbaHelper(hex, alpha = 1) {
 function getSectionThemeBadgeHtml(bgVal) {
   const key = bgVal || 'auto';
   if (key === 'auto') {
-    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md"><i class="fas fa-magic text-[#38b6ff]"></i> Gradasi Banner</span>`;
+    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full inline-block" style="background:#0077D6"></span> Solid Otomatis</span>`;
   } else if (key === 'sky') {
-    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full bg-sky-500 inline-block"></span> Biru Sky</span>`;
+    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full inline-block" style="background:#0077D6"></span> Biru</span>`;
   } else if (key === 'pink') {
-    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-pink-700 bg-pink-50 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full bg-pink-500 inline-block"></span> Pink Berry</span>`;
+    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-pink-700 bg-pink-50 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full inline-block" style="background:#D91E63"></span> Pink</span>`;
   } else if (key === 'emerald') {
-    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> Mint Hijau</span>`;
+    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full inline-block" style="background:#0D7A52"></span> Hijau</span>`;
   } else if (key === 'orange') {
-    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span> Sunset Oranye</span>`;
+    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full inline-block" style="background:#D95B00"></span> Oranye</span>`;
   } else if (key === 'purple') {
-    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full bg-purple-500 inline-block"></span> Ungu Mewah</span>`;
+    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full inline-block" style="background:#5B21B6"></span> Ungu</span>`;
+  } else if (key === 'brown') {
+    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full inline-block" style="background:#5A331A"></span> Cokelat</span>`;
+  } else if (key === 'red') {
+    return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-red-700 bg-red-50 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full inline-block" style="background:#B91C1C"></span> Merah</span>`;
   } else {
     return `<span class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md"><span class="w-2 h-2 rounded-full inline-block" style="background:${key}"></span> Kustom</span>`;
   }
 }
 
+function applySectionPreviewSurface(solidColor, borderColor, labelText, subText) {
+  const previewBox = document.getElementById("sectionThemePreviewBox");
+  const previewStage = document.getElementById("sectionBannerPreviewStage");
+  const previewText = document.getElementById("previewBoxText");
+  const previewSubtext = document.getElementById("previewBoxSubtext");
+  const previewIcon = document.getElementById("previewBoxIcon");
+  const isDark = isDarkSolidHex(solidColor);
+
+  if (previewBox) {
+    previewBox.style.background = solidColor;
+    previewBox.style.backgroundColor = solidColor;
+    previewBox.style.borderColor = borderColor || solidColor;
+  }
+  if (previewStage) {
+    previewStage.style.backgroundColor = solidColor;
+  }
+  if (previewText) {
+    previewText.textContent = labelText;
+    previewText.style.color = isDark ? "#ffffff" : "#0f172a";
+  }
+  if (previewSubtext) {
+    previewSubtext.textContent = subText || "Background solid tegas tanpa gradasi";
+    previewSubtext.style.color = isDark ? "rgba(255,255,255,0.8)" : "#334155";
+  }
+  if (previewIcon) {
+    previewIcon.style.background = isDark ? "rgba(255,255,255,0.2)" : "rgba(15,23,42,0.1)";
+    previewIcon.style.color = isDark ? "#ffffff" : "#0f172a";
+  }
+}
+
 function handleSectionThemeChange(themeKey) {
   const bgInput = document.getElementById("sectionBgColorInput");
-  const previewBox = document.getElementById("sectionThemePreviewBox");
-  const previewText = document.getElementById("previewBoxText");
-  const previewIcon = document.getElementById("previewBoxIcon");
   if (!bgInput) return;
 
   // Reset highlight border
-  ["Auto", "Sky", "Pink", "Emerald", "Orange", "Purple", "Custom"].forEach(id => {
+  ["Auto", "Sky", "Pink", "Emerald", "Orange", "Purple", "Brown", "Red", "Custom"].forEach(id => {
     const el = document.getElementById(`labelTheme${id}`);
     if (el) {
-      el.classList.remove("border-[#38b6ff]", "border-pink-500", "border-emerald-500", "border-orange-500", "border-purple-500", "border-slate-700", "ring-2", "ring-offset-1");
+      el.classList.remove("border-[#38b6ff]", "border-pink-500", "border-emerald-500", "border-orange-500", "border-purple-500", "border-slate-700", "border-2", "ring-2", "ring-offset-1");
       el.classList.add("border-slate-200");
     }
   });
 
   if (themeKey === "custom") {
-    const customHex = document.getElementById("sectionCustomColorInput")?.value || "#38b6ff";
+    const customHex = document.getElementById("sectionCustomColorInput")?.value || "#5A331A";
     bgInput.value = customHex;
     const labelEl = document.getElementById("labelThemeCustom");
     if (labelEl) {
       labelEl.classList.remove("border-slate-200");
       labelEl.classList.add("ring-2", "ring-slate-700", "border-slate-700");
     }
-    if (previewBox) {
-      previewBox.style.background = `linear-gradient(135deg, ${hexToRgbaHelper(customHex, 0.22)} 0%, ${hexToRgbaHelper(customHex, 0.06)} 55%, #ffffff 100%)`;
-      previewBox.style.borderColor = hexToRgbaHelper(customHex, 0.35);
-    }
-    if (previewText) previewText.textContent = `Tema: Warna Kustom (${customHex.toUpperCase()})`;
-    if (previewIcon) previewIcon.style.background = customHex;
+    applySectionPreviewSurface(
+      customHex,
+      customHex,
+      `Tema: Warna Kustom (${customHex.toUpperCase()})`,
+      "Background solid tegas tanpa gradasi"
+    );
     return;
   }
 
@@ -3474,12 +3545,12 @@ function handleSectionThemeChange(themeKey) {
     labelEl.classList.add("ring-2", "ring-offset-1", "border-[#38b6ff]");
   }
 
-  if (previewBox) {
-    previewBox.style.background = conf.gradient;
-    previewBox.style.borderColor = conf.border;
-  }
-  if (previewText) previewText.textContent = `Tema: ${conf.name}`;
-  if (previewIcon) previewIcon.style.background = conf.iconBg;
+  applySectionPreviewSurface(
+    conf.bg,
+    conf.border,
+    `Tema: ${conf.name} (${conf.bg})`,
+    conf.desc
+  );
 }
 
 function handleCustomColorInput(hex) {
@@ -3521,24 +3592,89 @@ function extractColorFromCurrentBannerPreview() {
       r = Math.round(r / count);
       g = Math.round(g / count);
       b = Math.round(b / count);
-      const hex = "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
-
-      const previewBox = document.getElementById("sectionThemePreviewBox");
-      const previewText = document.getElementById("previewBoxText");
-      if (previewBox) {
-        previewBox.style.background = `linear-gradient(135deg, rgba(${r}, ${g}, ${b}, 0.22) 0%, rgba(${r}, ${g}, ${b}, 0.06) 55%, #ffffff 100%)`;
-        previewBox.style.borderColor = `rgba(${r}, ${g}, ${b}, 0.35)`;
-      }
-      if (previewText) {
-        previewText.textContent = `Terdeteksi dari Banner: RGB(${r}, ${g}, ${b}) / ${hex.toUpperCase()}`;
-      }
-      showAdminToast(`Berhasil mendeteksi warna banner (${hex.toUpperCase()})!`, "success");
+      const hex = "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1).toUpperCase();
+      handleCustomColorInput(hex);
+      showAdminToast(`Berhasil mengambil warna solid dominan dari gambar (${hex})!`, "success");
       return;
     }
   } catch (e) {
     console.warn("CORS/Canvas detection info:", e);
   }
-  showAdminToast("Mode otomatis aktif! Di beranda sistem akan menyesuaikan warna banner secara dinamis.", "info");
+  showAdminToast("Tidak bisa membaca pixel gambar eksternal (CORS). Pilih preset warna atau unggah file PNG langsung.", "info");
+}
+
+/**
+ * Upload file gambar kategori/promo (PNG transparan dipertahankan tanpa konversi)
+ */
+function handleSectionBannerFileSelected(input) {
+  if (!input.files || !input.files[0]) return;
+  const file = input.files[0];
+  if (file.size > 5 * 1024 * 1024) {
+    showAdminToast("Ukuran gambar melebihi batas 5 MB. Pilih gambar lebih kecil.", "error");
+    input.value = "";
+    return;
+  }
+
+  selectedSectionBannerFile = file;
+  const label = document.getElementById("sectionBannerFileLabel");
+  const clearBtn = document.getElementById("btnClearSectionBannerFile");
+  if (label) label.textContent = `${file.name} (${(file.size / 1024).toFixed(0)} KB)`;
+  if (clearBtn) clearBtn.classList.remove("hidden");
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = document.getElementById("sectionBannerPreviewImg");
+    if (img) img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearSectionBannerFile() {
+  selectedSectionBannerFile = null;
+  const fileInput = document.getElementById("sectionBannerFileInput");
+  const label = document.getElementById("sectionBannerFileLabel");
+  const clearBtn = document.getElementById("btnClearSectionBannerFile");
+  if (fileInput) fileInput.value = "";
+  if (label) label.textContent = "Pilih / Upload Gambar PNG (Transparan Didukung)";
+  if (clearBtn) clearBtn.classList.add("hidden");
+
+  const urlVal = document.getElementById("sectionBannerUrlInput")?.value?.trim() || "";
+  updateSectionBannerPreview(urlVal);
+}
+
+async function uploadSectionBannerWithFallback(supabaseClient, file) {
+  const rawExt = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+  const contentType = file.type || (rawExt === "png" ? "image/png" : "image/webp");
+  const fileName = `sections/sec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${rawExt}`;
+  const uploadOpts = {
+    cacheControl: "3600",
+    upsert: true,
+    contentType
+  };
+
+  // 1. Upload utama ke bucket 'banners' (format asli / PNG transparan terjaga)
+  const primary = await supabaseClient.storage
+    .from("banners")
+    .upload(fileName, file, uploadOpts);
+
+  if (!primary.error) {
+    const { data: pub } = supabaseClient.storage.from("banners").getPublicUrl(fileName);
+    if (pub?.publicUrl) return pub.publicUrl;
+  }
+
+  // 2. Fallback ke bucket 'products' jika 'banners' terkena RLS / belum ada
+  if (isStorageRlsOrBucketError(primary.error)) {
+    const secondary = await supabaseClient.storage
+      .from("products")
+      .upload(fileName, file, uploadOpts);
+
+    if (!secondary.error) {
+      const { data: pubFallback } = supabaseClient.storage.from("products").getPublicUrl(fileName);
+      if (pubFallback?.publicUrl) return pubFallback.publicUrl;
+    }
+  }
+
+  throw new Error(`Upload gambar PNG gagal: ${primary.error?.message || "Periksa bucket & policy Supabase Storage."}`);
 }
 
 /**
@@ -3553,6 +3689,7 @@ function openAddSectionModal() {
   document.getElementById("sectionDisplayOrderInput").value = liveSupabaseSections.length + 1;
   document.getElementById("sectionSeeAllUrlInput").value = "#katalog";
   document.getElementById("sectionIsActiveInput").checked = true;
+  clearSectionBannerFile();
 
   // Reset tema ke auto
   const autoRadio = document.querySelector('input[name="sectionThemeRadio"][value="auto"]');
@@ -3584,6 +3721,7 @@ function openEditSectionModal(sectionId) {
   document.getElementById("sectionSeeAllUrlInput").value = sec.see_all_url || "#katalog";
   document.getElementById("sectionBannerUrlInput").value = sec.banner_image_url;
   document.getElementById("sectionIsActiveInput").checked = Boolean(sec.is_active);
+  clearSectionBannerFile();
 
   // Set tema warna
   const savedBg = sec.bg_color || "auto";
@@ -3611,6 +3749,7 @@ function openEditSectionModal(sectionId) {
 }
 
 function closeSectionModal() {
+  clearSectionBannerFile();
   const modal = document.getElementById("sectionModal");
   if (modal) {
     modal.classList.add("hidden");
@@ -3620,7 +3759,7 @@ function closeSectionModal() {
 
 function updateSectionBannerPreview(url) {
   const img = document.getElementById("sectionBannerPreviewImg");
-  if (img) {
+  if (img && !selectedSectionBannerFile) {
     img.src = formatGoogleDriveImageUrl(url) || "https://images.unsplash.com/photo-1542838132-92c53300491e?w=800";
   }
 }
@@ -3676,16 +3815,16 @@ async function handleSaveSection(event) {
   const title = document.getElementById("sectionTitleInput")?.value?.trim();
   const display_order = Number(document.getElementById("sectionDisplayOrderInput")?.value) || 1;
   const see_all_url = document.getElementById("sectionSeeAllUrlInput")?.value?.trim() || "#katalog";
-  const banner_image_url = document.getElementById("sectionBannerUrlInput")?.value?.trim();
+  let banner_image_url = document.getElementById("sectionBannerUrlInput")?.value?.trim() || "";
   const bg_color = document.getElementById("sectionBgColorInput")?.value || "auto";
   const is_active = document.getElementById("sectionIsActiveInput")?.checked;
 
-  if (!title || !banner_image_url) {
-    showAdminToast("Judul dan URL Banner wajib diisi!", "error");
+  if (!title || (!selectedSectionBannerFile && !banner_image_url)) {
+    showAdminToast("Judul dan gambar/URL banner wajib diisi!", "error");
     return;
   }
 
-  const supabaseClient = getSupabaseClient();
+  const supabaseClient = getAdminSupabaseClient() || getSupabaseClient();
   if (!supabaseClient) return;
 
   const btn = document.getElementById("btnSaveSection");
@@ -3696,6 +3835,15 @@ async function handleSaveSection(event) {
   }
 
   try {
+    if (selectedSectionBannerFile) {
+      if (btn) {
+        btn.innerHTML = `<i class="fas fa-spinner fa-spin mr-1.5"></i> Mengupload PNG...`;
+      }
+      banner_image_url = await uploadSectionBannerWithFallback(supabaseClient, selectedSectionBannerFile);
+      const urlInput = document.getElementById("sectionBannerUrlInput");
+      if (urlInput) urlInput.value = banner_image_url;
+    }
+
     let sectionId = id;
     const sectionPayload = {
       title,
@@ -3767,6 +3915,7 @@ async function handleSaveSection(event) {
       if (itemsError) throw itemsError;
     }
 
+    selectedSectionBannerFile = null;
     showAdminToast("Seksi Promo berhasil disimpan ke database!", "success");
     closeSectionModal();
     loadSupabaseSectionsList();

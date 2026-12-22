@@ -1,0 +1,17 @@
+# System & Editor
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+
+# Secrets / Local configs
+.env
+.env*.local
+*.key
+*.pem
+
+# Backups
+*.bak
+
+# Local Excel exports (do not upload to GitHub)
+*.xlsx

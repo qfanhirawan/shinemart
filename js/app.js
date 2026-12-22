@@ -2923,50 +2923,77 @@ async function fetchDynamicPromotionalSections() {
 }
 
 // ==============================================================================
-// TEMA GRADASI DINAMIS UNTUK SEKSI PROMO (KLIK INDOMARET STYLE)
+// TEMA WARNA SOLID TEGAS UNTUK SEKSI PROMO (KLIK INDOMARET / SUPER BRAND DAY STYLE)
 // ==============================================================================
 const DYNAMIC_SECTION_THEMES = {
+  auto: {
+    bg: "#0077D6",
+    border: "#0064B5",
+    iconBg: "rgba(255, 255, 255, 0.2)"
+  },
   sky: {
-    gradient: "linear-gradient(135deg, #dbeafe 0%, #eff6ff 55%, #ffffff 100%)",
-    border: "#bfdbfe",
-    glowColor: "rgba(56, 182, 255, 0.28)",
-    iconBg: "linear-gradient(135deg, #38b6ff, #0077d6)",
-    tagBg: "#dbeafe",
-    tagText: "#1d4ed8"
+    bg: "#0077D6",
+    border: "#0064B5",
+    iconBg: "rgba(255, 255, 255, 0.2)"
   },
   pink: {
-    gradient: "linear-gradient(135deg, #fce7f3 0%, #fff1f2 55%, #ffffff 100%)",
-    border: "#fbcfe8",
-    glowColor: "rgba(255, 102, 196, 0.28)",
-    iconBg: "linear-gradient(135deg, #ff66c4, #e043a5)",
-    tagBg: "#fce7f3",
-    tagText: "#be185d"
+    bg: "#D91E63",
+    border: "#B81652",
+    iconBg: "rgba(255, 255, 255, 0.2)"
   },
   emerald: {
-    gradient: "linear-gradient(135deg, #d1fae5 0%, #ecfdf5 55%, #ffffff 100%)",
-    border: "#a7f3d0",
-    glowColor: "rgba(16, 185, 129, 0.28)",
-    iconBg: "linear-gradient(135deg, #10b981, #059669)",
-    tagBg: "#d1fae5",
-    tagText: "#047857"
+    bg: "#0D7A52",
+    border: "#096141",
+    iconBg: "rgba(255, 255, 255, 0.2)"
   },
   orange: {
-    gradient: "linear-gradient(135deg, #ffedd5 0%, #fffbeb 55%, #ffffff 100%)",
-    border: "#fed7aa",
-    glowColor: "rgba(249, 115, 22, 0.28)",
-    iconBg: "linear-gradient(135deg, #f97316, #ea580c)",
-    tagBg: "#ffedd5",
-    tagText: "#c2410c"
+    bg: "#D95B00",
+    border: "#B84C00",
+    iconBg: "rgba(255, 255, 255, 0.2)"
   },
   purple: {
-    gradient: "linear-gradient(135deg, #ede9fe 0%, #f5f3ff 55%, #ffffff 100%)",
-    border: "#ddd6fe",
-    glowColor: "rgba(139, 92, 246, 0.28)",
-    iconBg: "linear-gradient(135deg, #8b5cf6, #6d28d9)",
-    tagBg: "#ede9fe",
-    tagText: "#6d28d9"
+    bg: "#5B21B6",
+    border: "#4C1D95",
+    iconBg: "rgba(255, 255, 255, 0.2)"
+  },
+  brown: {
+    bg: "#5A331A",
+    border: "#472714",
+    iconBg: "rgba(255, 255, 255, 0.2)"
+  },
+  red: {
+    bg: "#B91C1C",
+    border: "#991B1B",
+    iconBg: "rgba(255, 255, 255, 0.2)"
   }
 };
+
+function isDarkSolidColor(colorStr) {
+  if (!colorStr || typeof colorStr !== "string") return true;
+  const trimmed = colorStr.trim();
+  let r = 0, g = 119, b = 214;
+
+  const rgbMatch = trimmed.match(/rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/i);
+  if (rgbMatch) {
+    r = parseInt(rgbMatch[1], 10);
+    g = parseInt(rgbMatch[2], 10);
+    b = parseInt(rgbMatch[3], 10);
+  } else if (trimmed.startsWith("#")) {
+    let c = trimmed.slice(1);
+    if (c.length === 3) c = c.split("").map((x) => x + x).join("");
+    const num = parseInt(c, 16);
+    if (!isNaN(num)) {
+      r = (num >> 16) & 255;
+      g = (num >> 8) & 255;
+      b = num & 255;
+    }
+  } else {
+    return true;
+  }
+
+  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+  return brightness < 155;
+}
 
 function hexToRgbaApp(hex, alpha = 1) {
   if (!hex || typeof hex !== 'string') return `rgba(56, 182, 255, ${alpha})`;
@@ -2981,7 +3008,7 @@ function hexToRgbaApp(hex, alpha = 1) {
 }
 
 /**
- * Ekstraksi warna dominan gambar banner untuk gradasi otomatis
+ * Ekstraksi warna dominan gambar banner untuk background solid tegas
  */
 function applyBannerColorToSection(cardId, glowId, iconId, imgEl) {
   if (!imgEl) return;
@@ -3007,19 +3034,23 @@ function applyBannerColorToSection(cardId, glowId, iconId, imgEl) {
       r = Math.round(r / count);
       g = Math.round(g / count);
       b = Math.round(b / count);
+      const solidRgb = `rgb(${r}, ${g}, ${b})`;
 
       const card = document.getElementById(cardId);
       const glow = document.getElementById(glowId);
       const icon = document.getElementById(iconId);
       if (card) {
-        card.style.background = `linear-gradient(135deg, rgba(${r}, ${g}, ${b}, 0.22) 0%, rgba(${r}, ${g}, ${b}, 0.05) 55%, #ffffff 100%)`;
-        card.style.borderColor = `rgba(${r}, ${g}, ${b}, 0.32)`;
+        card.style.background = solidRgb;
+        card.style.backgroundColor = solidRgb;
+        card.style.borderColor = solidRgb;
       }
       if (glow) {
-        glow.style.background = `rgba(${r}, ${g}, ${b}, 0.35)`;
+        glow.style.display = "none";
       }
       if (icon) {
-        icon.style.background = `linear-gradient(135deg, rgb(${r}, ${g}, ${b}), rgba(${r}, ${g}, ${b}, 0.8))`;
+        icon.style.background = isDarkSolidColor(solidRgb)
+          ? "rgba(255, 255, 255, 0.2)"
+          : "rgba(15, 23, 42, 0.1)";
       }
     }
   } catch (err) {
@@ -3048,24 +3079,32 @@ function renderDynamicPromotionalSections() {
     const iconId = `icon_${safeSecId}`;
     const themeKey = sec.bg_color || "auto";
 
-    // Setup warna awal (Sky blue / preset / hex)
-    let initialGradient = "linear-gradient(135deg, #dbeafe 0%, #eff6ff 55%, #ffffff 100%)";
-    let initialBorder = "#bfdbfe";
-    let initialGlow = "rgba(56, 182, 255, 0.28)";
-    let initialIcon = "linear-gradient(135deg, #38b6ff, #0077d6)";
+    // Setup warna solid tegas (preset / hex)
+    let solidBg = DYNAMIC_SECTION_THEMES.sky.bg;
+    let solidBorder = DYNAMIC_SECTION_THEMES.sky.border;
 
     if (DYNAMIC_SECTION_THEMES[themeKey]) {
       const conf = DYNAMIC_SECTION_THEMES[themeKey];
-      initialGradient = conf.gradient;
-      initialBorder = conf.border;
-      initialGlow = conf.glowColor;
-      initialIcon = conf.iconBg;
+      solidBg = conf.bg;
+      solidBorder = conf.border;
     } else if (String(themeKey).startsWith("#")) {
-      initialGradient = `linear-gradient(135deg, ${hexToRgbaApp(themeKey, 0.22)} 0%, ${hexToRgbaApp(themeKey, 0.05)} 55%, #ffffff 100%)`;
-      initialBorder = hexToRgbaApp(themeKey, 0.35);
-      initialGlow = hexToRgbaApp(themeKey, 0.32);
-      initialIcon = themeKey;
+      solidBg = themeKey;
+      solidBorder = themeKey;
     }
+
+    const isDark = isDarkSolidColor(solidBg);
+    const titleCls = isDark ? "text-white" : "text-slate-900";
+    const subtitleCls = isDark ? "text-white/80" : "text-slate-700";
+    const dividerCls = isDark ? "border-white/15" : "border-slate-900/10";
+    const iconWrapStyle = isDark
+      ? "background: rgba(255,255,255,0.2); color: #ffffff;"
+      : "background: rgba(15,23,42,0.1); color: #0f172a;";
+    const seeAllCls = isDark
+      ? "bg-white/15 hover:bg-white/25 text-white border border-white/25"
+      : "bg-white/80 hover:bg-white text-slate-900 border border-slate-900/10";
+    const navBtnCls = isDark
+      ? "bg-white/15 hover:bg-white/30 text-white border border-white/25"
+      : "bg-white/85 hover:bg-white text-slate-700 border border-slate-900/10";
 
     const productsHtml = sec.products.map((item) => {
       const imgUrl = formatGoogleDriveImageUrl(item.image_url || item.imageUrl);
@@ -3078,7 +3117,7 @@ function renderDynamicPromotionalSections() {
 
       // Hitung harga normal & promo
       let priceDisplayHtml = `
-        <div class="text-xs sm:text-sm font-extrabold text-[#0077d6]">
+        <div class="text-sm font-black text-slate-900">
           ${formatRupiah(item.price)}
         </div>
       `;
@@ -3088,7 +3127,7 @@ function renderDynamicPromotionalSections() {
         const directDrop = promo.appliesAtQty1 !== false && finalPrice < item.price;
         if (promoType === "percent") {
           discountBadgeHtml = `
-            <span class="absolute top-2 left-2 z-10 bg-gradient-to-r from-[#ff66c4] to-[#e043a5] text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+            <span class="absolute top-2 left-2 z-10 bg-pink-600 text-white text-[9px] font-black px-2 py-0.5 rounded-md shadow-sm">
               <i class="fas fa-bolt text-yellow-200 mr-0.5"></i> ${promo.shortBadge || `${promoValue}% OFF`}
             </span>
           `;
@@ -3096,18 +3135,18 @@ function renderDynamicPromotionalSections() {
             ? `
               <div class="flex flex-col">
                 <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
-                <span class="text-xs sm:text-sm font-black text-pink-600 leading-tight">${formatRupiah(finalPrice)}</span>
+                <span class="text-sm font-black text-pink-600 leading-tight">${formatRupiah(finalPrice)}</span>
               </div>
             `
             : `
               <div class="flex flex-col">
-                <span class="text-xs sm:text-sm font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-sm font-black text-slate-900 leading-tight">${formatRupiah(item.price)}</span>
                 <span class="text-[9px] font-bold text-rose-600 leading-tight">${promo.label || ""}</span>
               </div>
             `;
         } else if (promoType === "nominal") {
           discountBadgeHtml = `
-            <span class="absolute top-2 left-2 z-10 bg-emerald-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+            <span class="absolute top-2 left-2 z-10 bg-emerald-600 text-white text-[9px] font-black px-2 py-0.5 rounded-md shadow-sm">
               ${promo.shortBadge || "HEMAT"}
             </span>
           `;
@@ -3115,18 +3154,18 @@ function renderDynamicPromotionalSections() {
             ? `
               <div class="flex flex-col">
                 <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
-                <span class="text-xs sm:text-sm font-black text-emerald-600 leading-tight">${formatRupiah(finalPrice)}</span>
+                <span class="text-sm font-black text-emerald-600 leading-tight">${formatRupiah(finalPrice)}</span>
               </div>
             `
             : `
               <div class="flex flex-col">
-                <span class="text-xs sm:text-sm font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-sm font-black text-slate-900 leading-tight">${formatRupiah(item.price)}</span>
                 <span class="text-[9px] font-bold text-emerald-700 leading-tight">${promo.label || ""}</span>
               </div>
             `;
         } else if (promoType === "wholesale") {
           discountBadgeHtml = `
-            <span class="absolute top-2 left-2 z-10 bg-amber-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+            <span class="absolute top-2 left-2 z-10 bg-amber-500 text-white text-[9px] font-black px-2 py-0.5 rounded-md shadow-sm">
               <i class="fas fa-boxes mr-0.5"></i> ${promo.shortBadge || "GROSIR"}
             </span>
           `;
@@ -3134,18 +3173,18 @@ function renderDynamicPromotionalSections() {
             ? `
               <div class="flex flex-col">
                 <span class="text-[10px] text-slate-400 line-through leading-tight">${formatRupiah(item.price)}</span>
-                <span class="text-xs sm:text-sm font-black text-amber-600 leading-tight">${formatRupiah(finalPrice)}</span>
+                <span class="text-sm font-black text-amber-600 leading-tight">${formatRupiah(finalPrice)}</span>
               </div>
             `
             : `
               <div class="flex flex-col">
-                <span class="text-xs sm:text-sm font-extrabold text-[#0077d6] leading-tight">${formatRupiah(item.price)}</span>
+                <span class="text-sm font-black text-slate-900 leading-tight">${formatRupiah(item.price)}</span>
                 <span class="text-[9px] font-bold text-amber-700 leading-tight">Grosir ${formatRupiah(promo.promoUnitPrice || item.price)} (Min ${formatPosQty(promo.minQty || 1)})</span>
               </div>
             `;
         } else if (promoType === "b1g1" || promoType === "buy_x_get_y") {
           discountBadgeHtml = `
-            <span class="absolute top-2 left-2 z-10 bg-purple-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full shadow-sm">
+            <span class="absolute top-2 left-2 z-10 bg-purple-600 text-white text-[9px] font-black px-2 py-0.5 rounded-md shadow-sm">
               <i class="fas fa-gift mr-0.5"></i> ${(promo.shortBadge || "BUY 1 GET 1").toUpperCase()}
             </span>
           `;
@@ -3153,39 +3192,40 @@ function renderDynamicPromotionalSections() {
       }
 
       return `
-        <div class="w-36 sm:w-44 md:w-48 bg-white rounded-3xl p-3 border border-slate-200/90 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col justify-between shrink-0 relative group">
+        <div class="w-40 sm:w-44 md:w-48 bg-white rounded-2xl overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 flex flex-col shrink-0 relative group">
           ${discountBadgeHtml}
 
-          <!-- Gambar Produk -->
-          <div class="w-full h-32 sm:h-36 rounded-2xl bg-slate-50 flex items-center justify-center p-2 mb-2.5 overflow-hidden">
+          <!-- Gambar Produk (1:1 Flush, Tanpa Border Rounded & Tanpa Grey Area) -->
+          <div onclick="openProductPreview('${item.id}')"
+            class="w-full aspect-square bg-white flex items-center justify-center p-0 overflow-hidden cursor-pointer">
             <img src="${imgUrl}" alt="${item.name}" loading="lazy"
-              class="max-w-full max-h-full object-contain group-hover:scale-105 transition-transform duration-300"
+              class="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-300"
               onerror="this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=500';">
           </div>
 
-          <!-- Info Produk -->
-          <div>
-            <span class="text-[10px] font-bold text-[#0077d6] bg-sky-50 px-2 py-0.5 rounded-md inline-block uppercase tracking-wider mb-1 line-clamp-1">
-              ${item.category || 'PROMO'}
-            </span>
-            <h4 class="text-xs font-bold text-slate-800 line-clamp-2 leading-snug mb-1 min-h-[32px] group-hover:text-[#0077d6] transition-colors" title="${item.name}">
-              ${item.name}
-            </h4>
-            <p class="text-[10px] text-slate-400 mb-2">${item.unit || '1 Pcs'}</p>
-
-            <!-- Bottom Price & Quick Add Button -->
-            <div class="flex items-center justify-between pt-2 border-t border-slate-100 mt-auto">
-              ${priceDisplayHtml}
-
+          <!-- Tombol Aksi & Info Produk -->
+          <div class="p-3 pt-2.5 flex-1 flex flex-col justify-between bg-white">
+            <div>
               ${isOutOfStock ? `
-                <span class="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded-xl">Habis</span>
+                <span class="w-full py-1.5 px-3 rounded-full bg-slate-100 text-slate-400 text-xs font-bold text-center block">Habis</span>
               ` : `
-                <button onclick="addToCart('${item.id}', 1)"
-                  class="w-8 h-8 rounded-full bg-gradient-to-r from-[#38b6ff] to-[#0099ff] hover:from-[#0099ff] hover:to-[#0077d6] text-white flex items-center justify-center font-black text-sm shadow-sm hover:shadow-sky-400/30 transition-all active:scale-90"
+                <button type="button" onclick="event.stopPropagation(); addToCart('${item.id}', 1)"
+                  class="w-full py-1.5 px-3 rounded-full bg-[#0077d6] hover:bg-[#005fa8] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95 cursor-pointer"
                   title="Tambah ke Keranjang">
-                  <i class="fas fa-plus"></i>
+                  <i class="fas fa-plus text-[10px]"></i>
+                  <span>Tambah</span>
                 </button>
               `}
+
+              <h4 onclick="openProductPreview('${item.id}')"
+                class="mt-2.5 text-xs font-semibold text-slate-800 line-clamp-2 leading-snug mb-1.5 min-h-[32px] group-hover:text-[#0077d6] transition-colors cursor-pointer"
+                title="${item.name}">
+                ${item.name}
+              </h4>
+            </div>
+
+            <div class="mt-auto pt-1">
+              ${priceDisplayHtml}
             </div>
           </div>
         </div>
@@ -3193,74 +3233,64 @@ function renderDynamicPromotionalSections() {
     }).join("");
 
     return `
-      <section class="py-6 px-4 max-w-7xl mx-auto">
+      <section class="py-5 px-4 max-w-7xl mx-auto">
         <div id="${sectionCardId}"
-          class="rounded-3xl p-4 sm:p-6 border shadow-sm relative overflow-hidden transition-all duration-700 backdrop-blur-sm"
-          style="background: ${initialGradient}; border-color: ${initialBorder};">
-          
-          <!-- Decorative Ambient Glow Effect -->
-          <div id="${glowId}" class="absolute -top-16 -left-16 w-64 h-64 rounded-full blur-3xl pointer-events-none opacity-40 transition-all duration-700"
-            style="background: ${initialGlow};"></div>
+          class="rounded-3xl p-4 sm:p-6 border shadow-sm relative overflow-hidden transition-colors duration-300"
+          style="background-color: ${solidBg}; border-color: ${solidBorder};">
 
           <!-- Header Seksi: Judul & Tombol Lihat Semua -->
-          <div class="flex items-center justify-between mb-4 pb-3 border-b border-white/60 sm:border-slate-200/50 relative z-10">
+          <div class="flex items-center justify-between mb-4 pb-3 border-b ${dividerCls} relative z-10">
             <div class="flex items-center gap-2.5">
-              <div id="${iconId}" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl text-white flex items-center justify-center text-sm sm:text-base shadow-sm transition-all duration-500"
-                style="background: ${initialIcon};">
-                <i class="fas fa-fire text-amber-300"></i>
+              <div id="${iconId}" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-sm sm:text-base shrink-0"
+                style="${iconWrapStyle}">
+                <i class="fas fa-fire"></i>
               </div>
               <div>
-                <h3 class="text-base sm:text-xl font-black text-slate-900 tracking-tight leading-none">${sec.title}</h3>
-                <span class="text-[10px] sm:text-xs text-slate-500">Koleksi promo pilihan hemat Shinemart</span>
+                <h3 class="text-base sm:text-xl font-black ${titleCls} tracking-tight leading-none">${sec.title}</h3>
+                <span class="text-[10px] sm:text-xs ${subtitleCls}">Koleksi promo pilihan hemat Shinemart</span>
               </div>
             </div>
 
             <div class="flex items-center gap-2">
-              <button onclick="handlePromotionalSectionSeeAll('${sec.id}')" class="text-xs sm:text-sm font-extrabold text-[#0077d6] hover:text-[#38b6ff] transition flex items-center gap-1 group bg-white/70 hover:bg-white px-3 py-1.5 rounded-xl border border-white/60 shadow-xs cursor-pointer">
+              <button type="button" onclick="handlePromotionalSectionSeeAll('${sec.id}')" class="text-xs sm:text-sm font-extrabold transition flex items-center gap-1 group px-3 py-1.5 rounded-xl cursor-pointer ${seeAllCls}">
                 <span>Lihat Semua</span>
                 <i class="fas fa-arrow-right text-[10px] group-hover:translate-x-1 transition-transform"></i>
               </button>
 
               <!-- Tombol Navigasi Desktop -->
-              <div class="hidden sm:flex items-center gap-1 pl-2">
-                <button onclick="scrollSectionCarousel('${carouselId}', -1)" class="w-7 h-7 rounded-full bg-white/80 hover:bg-white text-slate-600 hover:text-[#0077d6] flex items-center justify-center border border-white/70 shadow-xs transition active:scale-95">
+              <div class="hidden sm:flex items-center gap-1 pl-1">
+                <button type="button" onclick="scrollSectionCarousel('${carouselId}', -1)" class="w-7 h-7 rounded-full flex items-center justify-center transition active:scale-95 cursor-pointer ${navBtnCls}">
                   <i class="fas fa-chevron-left text-[10px]"></i>
                 </button>
-                <button onclick="scrollSectionCarousel('${carouselId}', 1)" class="w-7 h-7 rounded-full bg-white/80 hover:bg-white text-slate-600 hover:text-[#0077d6] flex items-center justify-center border border-white/70 shadow-xs transition active:scale-95">
+                <button type="button" onclick="scrollSectionCarousel('${carouselId}', 1)" class="w-7 h-7 rounded-full flex items-center justify-center transition active:scale-95 cursor-pointer ${navBtnCls}">
                   <i class="fas fa-chevron-right text-[10px]"></i>
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- Body: Slider Produk Horizontal dengan Banner Tema di Posisi Pertama -->
+          <!-- Body: Slider Produk Horizontal dengan Banner PNG Kategori Tanpa Frame -->
           <div class="relative z-10 overflow-hidden">
             <div id="${carouselId}"
               onscroll="handleSectionCarouselScroll('${carouselId}', '${bannerCardId}')"
               class="w-full flex items-stretch gap-3 sm:gap-4 overflow-x-auto pb-2 scrollbar-none scroll-smooth"
               style="scrollbar-width: none; -ms-overflow-style: none;">
-              
-              <!-- Sisi Kiri: Banner Tema (Item Pertama, perlahan memudar saat digeser ke kiri di mobile) -->
+
+              <!-- Sisi Kiri: Artwork Kategori / Promo (Transparan PNG Tanpa Bingkai & Tanpa Overlay Teks) -->
               <div id="${bannerCardId}"
                 onclick="handlePromotionalSectionSeeAll('${sec.id}')"
-                class="w-36 sm:w-44 md:w-48 shrink-0 rounded-3xl overflow-hidden border border-slate-200/90 shadow-sm hover:shadow-md transition-all duration-300 relative group flex flex-col justify-between cursor-pointer"
+                class="w-36 sm:w-44 md:w-48 shrink-0 flex items-center justify-center relative group cursor-pointer px-1"
                 style="will-change: opacity, transform;"
                 title="Lihat semua produk ${sec.title}">
                 <img id="${bannerImgId}" src="${bannerImg}" alt="${sec.banner_alt || sec.title}"
-                  class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 absolute inset-0"
+                  class="w-full h-full max-h-[300px] object-contain group-hover:scale-[1.03] transition-transform duration-300 drop-shadow-sm"
                   onerror="if(this.dataset.errored) return; this.dataset.errored='1'; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
-                <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent flex flex-col justify-end p-3 sm:p-4 text-white z-10">
-                  <span class="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-widest text-[#38b6ff] bg-slate-900/70 backdrop-blur-md px-2 py-0.5 rounded-full self-start mb-1 border border-white/20">
-                    Promo Spesial
-                  </span>
-                  <span class="text-xs sm:text-sm font-black line-clamp-2 leading-tight drop-shadow">${sec.title}</span>
-                </div>
               </div>
 
               <!-- Slider Produk Promo di Sebelahnya -->
               ${productsHtml || `
-                <div class="py-12 px-6 text-center w-full text-slate-400">
-                  <i class="fas fa-boxes text-2xl mb-2 text-slate-300"></i>
+                <div class="py-12 px-6 text-center w-full ${subtitleCls}">
+                  <i class="fas fa-boxes text-2xl mb-2 opacity-70"></i>
                   <p class="text-xs font-semibold">Produk promo untuk seksi ini sedang disiapkan.</p>
                 </div>
               `}
@@ -3371,44 +3401,48 @@ function renderPromotionalSectionDetailModal(sec) {
   const bannerImg = formatGoogleDriveImageUrl(sec.banner_image_url);
   const themeKey = sec.bg_color || "auto";
 
-  let bgGradient = "linear-gradient(135deg, #dbeafe 0%, #eff6ff 55%, #ffffff 100%)";
-  let borderColor = "#bfdbfe";
-  let glowColor = "rgba(56, 182, 255, 0.28)";
+  let solidBg = DYNAMIC_SECTION_THEMES.sky.bg;
+  let solidBorder = DYNAMIC_SECTION_THEMES.sky.border;
 
   if (DYNAMIC_SECTION_THEMES[themeKey]) {
     const conf = DYNAMIC_SECTION_THEMES[themeKey];
-    bgGradient = conf.gradient;
-    borderColor = conf.border;
-    glowColor = conf.glowColor;
+    solidBg = conf.bg;
+    solidBorder = conf.border;
   } else if (String(themeKey).startsWith("#")) {
-    bgGradient = `linear-gradient(135deg, ${hexToRgbaApp(themeKey, 0.22)} 0%, ${hexToRgbaApp(themeKey, 0.05)} 55%, #ffffff 100%)`;
-    borderColor = hexToRgbaApp(themeKey, 0.35);
-    glowColor = hexToRgbaApp(themeKey, 0.32);
+    solidBg = themeKey;
+    solidBorder = themeKey;
   }
 
-  // Header Banner Koleksi
-  bannerHeader.style.background = bgGradient;
-  bannerHeader.style.borderColor = borderColor;
+  const isDark = isDarkSolidColor(solidBg);
+  const titleCls = isDark ? "text-white" : "text-slate-900";
+  const subtitleCls = isDark ? "text-white/80" : "text-slate-700";
+  const badgeCls = isDark
+    ? "bg-white/15 border-white/25 text-white"
+    : "bg-white/85 border-slate-900/10 text-slate-900";
+
+  // Header Banner Koleksi (Solid Tegas Tanpa Gradasi)
+  bannerHeader.style.background = solidBg;
+  bannerHeader.style.backgroundColor = solidBg;
+  bannerHeader.style.borderColor = solidBorder;
   bannerHeader.innerHTML = `
-    <div class="absolute -top-16 -right-16 w-72 h-72 rounded-full blur-3xl pointer-events-none opacity-40" style="background: ${glowColor};"></div>
     <div class="relative z-10 flex flex-col md:flex-row items-center gap-4 sm:gap-6 justify-between">
       <div class="flex items-center gap-3 sm:gap-4 max-w-xl">
-        <div class="w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-2xl overflow-hidden shadow-md border border-white/80 bg-white">
-          <img src="${bannerImg}" alt="${sec.banner_alt || sec.title}" class="w-full h-full object-cover"
+        <div class="w-16 h-16 sm:w-20 sm:h-20 shrink-0 flex items-center justify-center">
+          <img src="${bannerImg}" alt="${sec.banner_alt || sec.title}" class="w-full h-full object-contain drop-shadow-sm"
             onerror="if(this.dataset.errored) return; this.dataset.errored='1'; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
         </div>
         <div>
-          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/85 border border-white/60 text-[10px] sm:text-xs font-black text-[#0077d6] uppercase tracking-wider mb-1.5 shadow-xs">
-            <i class="fas fa-fire text-amber-500"></i>
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] sm:text-xs font-black uppercase tracking-wider mb-1.5 ${badgeCls}">
+            <i class="fas fa-fire"></i>
             <span>Seksi Promo Shinemart</span>
           </div>
-          <h2 class="text-xl sm:text-2xl md:text-3xl font-black text-slate-900 leading-tight">${sec.title}</h2>
-          <p class="text-xs sm:text-sm text-slate-600 mt-1 font-medium">Koleksi promo hemat khusus produk pilihan di Shinemart.</p>
+          <h2 class="text-xl sm:text-2xl md:text-3xl font-black leading-tight ${titleCls}">${sec.title}</h2>
+          <p class="text-xs sm:text-sm mt-1 font-medium ${subtitleCls}">Koleksi promo hemat khusus produk pilihan di Shinemart.</p>
         </div>
       </div>
       <div class="shrink-0 flex items-center gap-2 self-start md:self-center">
-        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/90 border border-slate-200/80 text-xs font-extrabold text-[#0077d6] shadow-xs">
-          <i class="fas fa-boxes-stacked"></i>
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-slate-900 text-xs font-extrabold shadow-xs">
+          <i class="fas fa-boxes-stacked text-[#0077d6]"></i>
           <span>${sec.products ? sec.products.length : 0} Produk Promo</span>
         </span>
       </div>
@@ -3516,41 +3550,36 @@ function renderPromotionalSectionDetailModal(sec) {
     }
 
     return `
-      <div class="bg-white rounded-2xl p-3 border border-slate-200/90 shadow-sm hover:shadow-md hover:border-[#38b6ff]/40 transition-all duration-300 flex flex-col justify-between relative group">
+      <div class="bg-white rounded-2xl overflow-hidden border border-slate-200/90 shadow-sm hover:shadow-md hover:border-[#38b6ff]/50 transition-all duration-300 flex flex-col relative group">
         ${discountBadgeHtml}
 
-        <!-- Gambar Produk -->
-        <div class="w-full h-32 sm:h-36 rounded-xl bg-slate-50 flex items-center justify-center p-2 mb-2.5 overflow-hidden cursor-pointer" onclick="openProductPreview('${item.id}')">
+        <!-- Gambar Produk (1:1 Flush, Tanpa Border Rounded & Tanpa Grey Area) -->
+        <div class="w-full aspect-square bg-white flex items-center justify-center p-0 overflow-hidden cursor-pointer" onclick="openProductPreview('${item.id}')">
           <img src="${imgUrl}" alt="${item.name}" loading="lazy"
-            class="max-w-full max-h-full object-contain group-hover:scale-105 transition-transform duration-300"
+            class="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-300"
             onerror="this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=500';">
         </div>
 
-        <!-- Info Produk -->
-        <div class="flex-1 flex flex-col justify-between">
+        <!-- Info Produk & Tombol Tambah -->
+        <div class="p-3 pt-2.5 flex-1 flex flex-col justify-between bg-white">
           <div>
-            <span class="text-[10px] font-bold text-[#0077d6] bg-sky-50 px-2 py-0.5 rounded-md inline-block uppercase tracking-wider mb-1 line-clamp-1">
-              ${item.category || 'PROMO'}
-            </span>
-            <h4 class="text-xs font-bold text-slate-800 line-clamp-2 leading-snug mb-1 min-h-[32px] group-hover:text-[#0077d6] transition-colors cursor-pointer" title="${item.name}" onclick="openProductPreview('${item.id}')">
-              ${item.name}
-            </h4>
-            <p class="text-[10px] text-slate-400 mb-2">${item.unit || '1 Pcs'}</p>
-          </div>
-
-          <!-- Bottom Price & Quick Add Button -->
-          <div class="flex items-center justify-between pt-2 border-t border-slate-100 mt-auto">
-            ${priceDisplayHtml}
-
             ${isOutOfStock ? `
-              <span class="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded-xl">Habis</span>
+              <span class="w-full py-1.5 px-3 rounded-full bg-slate-100 text-slate-400 text-xs font-bold text-center block">Habis</span>
             ` : `
-              <button onclick="addToCart('${item.id}', 1)"
-                class="w-8 h-8 rounded-full bg-gradient-to-r from-[#38b6ff] to-[#0099ff] hover:from-[#0099ff] hover:to-[#0077d6] text-white flex items-center justify-center font-black text-sm shadow-sm hover:shadow-sky-400/30 transition-all active:scale-90"
+              <button type="button" onclick="event.stopPropagation(); addToCart('${item.id}', 1)"
+                class="w-full py-1.5 px-3 rounded-full bg-[#0077d6] hover:bg-[#005fa8] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95 cursor-pointer"
                 title="Tambah ke Keranjang">
-                <i class="fas fa-plus"></i>
+                <i class="fas fa-plus text-[10px]"></i>
+                <span>Tambah</span>
               </button>
             `}
+            <h4 class="mt-2.5 text-xs font-semibold text-slate-800 line-clamp-2 leading-snug mb-1.5 min-h-[32px] group-hover:text-[#0077d6] transition-colors cursor-pointer" title="${item.name}" onclick="openProductPreview('${item.id}')">
+              ${item.name}
+            </h4>
+          </div>
+
+          <div class="mt-auto pt-1">
+            ${priceDisplayHtml}
           </div>
         </div>
       </div>
