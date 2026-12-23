@@ -53,7 +53,21 @@ body {
   border-bottom: 1px solid rgba(226, 232, 240, 0.8);
 }
 
-/* Custom Banner Slider */
+/* Custom Hero Bento Grid & Banner Slider (Desktop 3 Banner Bento / Mobile 1 Banner Slider) */
+.hero-bento-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 1024px) {
+  .hero-bento-grid.has-side-banners {
+    grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+    gap: 14px;
+    align-items: stretch;
+  }
+}
+
 .banner-container {
   position: relative;
   overflow: hidden;
@@ -61,15 +75,56 @@ body {
   box-shadow: var(--shadow-md);
 }
 
+.hero-bento-main {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
 .banner-track {
   display: flex;
   transition: transform 0.5s cubic-bezier(0.25, 1, 0.5, 1);
   width: 100%;
+  flex: 1;
 }
 
 .banner-slide {
   min-width: 100%;
   box-sizing: border-box;
+}
+
+.hero-bento-side {
+  gap: 14px;
+  grid-template-rows: 1fr 1fr;
+}
+
+.hero-bento-side.single-side {
+  grid-template-rows: 1fr;
+}
+
+.hero-side-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.25s ease;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  color: #ffffff;
+  min-height: 138px;
+  text-decoration: none;
+}
+
+.hero-side-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -6px rgba(15, 23, 42, 0.2);
+}
+
+.hero-side-card:hover .hero-side-thumb {
+  transform: scale(1.06);
 }
 
 /* Pulse Animation for WA & Action Buttons */

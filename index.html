@@ -95,7 +95,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Custom Styles System -->
-  <link rel="stylesheet" href="css/styles.css?v=2.3">
+  <link rel="stylesheet" href="css/styles.css?v=2.4">
 </head>
 
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-[#ff66c4] selection:text-white">
@@ -164,16 +164,34 @@
     </div>
   </header>
 
-  <!-- ================= HERO & BANNER SLIDER SECTION ================= -->
-  <section class="py-6 px-4 max-w-7xl mx-auto">
-    <div class="banner-container relative">
-      <div id="bannerWrapper" class="banner-track">
-        <!-- Banner Slides Injected via JavaScript -->
+  <!-- ================= HERO & BANNER BENTO SECTION ================= -->
+  <section class="py-4 sm:py-5 px-4 max-w-7xl mx-auto">
+    <div id="heroBentoGrid" class="hero-bento-grid">
+      <!-- Kiri (~65% Desktop, 100% Mobile): Slider Utama -->
+      <div class="banner-container hero-bento-main relative group">
+        <div id="bannerWrapper" class="banner-track">
+          <!-- Banner Slides Injected via JavaScript -->
+        </div>
+
+        <!-- Tombol Panah Prev/Next Desktop (aktif jika main slide > 1) -->
+        <button type="button" id="bannerPrevBtn" onclick="stepBanner(-1)" aria-label="Banner sebelumnya"
+          class="hidden absolute left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md items-center justify-center transition opacity-0 group-hover:opacity-100 cursor-pointer">
+          <i class="fas fa-chevron-left text-xs"></i>
+        </button>
+        <button type="button" id="bannerNextBtn" onclick="stepBanner(1)" aria-label="Banner berikutnya"
+          class="hidden absolute right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md items-center justify-center transition opacity-0 group-hover:opacity-100 cursor-pointer">
+          <i class="fas fa-chevron-right text-xs"></i>
+        </button>
+
+        <!-- Slide Indicator Dots -->
+        <div id="bannerDots"
+          class="absolute bottom-3.5 left-1/2 transform -translate-x-1/2 flex items-center gap-2 z-10 bg-black/25 backdrop-blur-md px-3.5 py-1.5 rounded-full">
+        </div>
       </div>
 
-      <!-- Slide Indicator Dots -->
-      <div id="bannerDots"
-        class="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex items-center gap-2 z-10 bg-black/20 backdrop-blur-md px-4 py-1.5 rounded-full">
+      <!-- Kanan (~35% Desktop ONLY, tersembunyi di Mobile): 2 Banner Pendamping Bertumpuk -->
+      <div id="heroSideBanners" class="hero-bento-side hidden lg:grid">
+        <!-- Side Banners Injected via JavaScript -->
       </div>
     </div>
   </section>
@@ -937,7 +955,7 @@
   </div>
 
   <!-- Application Logic JavaScript Khusus Pengunjung -->
-  <script src="js/app.js?v=4.2"></script>
+  <script src="js/app.js?v=4.3"></script>
 </body>
 
 </html>

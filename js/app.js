@@ -2581,7 +2581,27 @@ async function fetchBannersFromDatabase() {
   renderBannerSlider();
 }
 
+let activeMainBanners = [];
+let bannerResponsiveBound = false;
+let bannerTouchBound = false;
+
+function isDesktopBentoViewport() {
+  return window.matchMedia && window.matchMedia("(min-width: 1024px)").matches;
+}
+
 function initBannerSlider() {
+  // Bind listener perubahan ukuran layar (Desktop Bento <-> Mobile 1-Banner Slider) sekali saja
+  if (!bannerResponsiveBound && window.matchMedia) {
+    bannerResponsiveBound = true;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onMqChange = () => renderBannerSlider();
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", onMqChange);
+    } else if (typeof mq.addListener === "function") {
+      mq.addListener(onMqChange);
+    }
+  }
+
   // Render awal dengan data lokal / default dahulu agar tidak ada jeda kosong
   renderBannerSlider();
   // Ambil data terbaru secara dinamis dari Supabase
@@ -2589,37 +2609,125 @@ function initBannerSlider() {
 }
 
 function renderBannerSlider() {
+  const heroGrid = document.getElementById("heroBentoGrid");
   const bannerWrapper = document.getElementById("bannerWrapper");
   const bannerDots = document.getElementById("bannerDots");
+  const sideContainer = document.getElementById("heroSideBanners");
+  const prevBtn = document.getElementById("bannerPrevBtn");
+  const nextBtn = document.getElementById("bannerNextBtn");
   if (!bannerWrapper || !bannerDots || bannersList.length === 0) return;
 
+  const isDesktop = isDesktopBentoViewport();
+  let mainSlides = [...bannersList];
+  let sideSlides = [];
+
+  // Mode Desktop (>= 1024px): Bento Grid (1 Besar Kiri + maks 2 Bertumpuk Kanan)
+  // Mode Mobile (< 1024px): Semua banner masuk ke 1 slider penuh
+  if (isDesktop && bannersList.length >= 2) {
+    if (bannersList.length >= 3) {
+      sideSlides = bannersList.slice(-2);
+      mainSlides = bannersList.slice(0, -2);
+    } else {
+      // Jika baru ada 2 banner aktif di Admin: Kiri #1, Kanan #2 (penuh tinggi)
+      mainSlides = [bannersList[0]];
+      sideSlides = [bannersList[1]];
+    }
+  }
+
+  activeMainBanners = mainSlides;
   currentBannerIndex = 0;
 
-  bannerWrapper.innerHTML = bannersList.map((banner) => {
+  // Atur layout Bento Grid & kolom kanan
+  if (heroGrid) {
+    heroGrid.classList.toggle("has-side-banners", isDesktop && sideSlides.length > 0);
+  }
+  if (sideContainer) {
+    if (isDesktop && sideSlides.length > 0) {
+      sideContainer.classList.add("hidden", "lg:grid");
+      sideContainer.classList.toggle("single-side", sideSlides.length === 1);
+      sideContainer.innerHTML = sideSlides.map((banner) => {
+        const imgSrc = formatGoogleDriveImageUrl(banner.image_url || banner.image);
+        return `
+          <a href="${banner.button_url || '#katalog'}" class="hero-side-card group" style="background: ${banner.bgGradient}">
+            <div class="z-10 min-w-0 flex-1">
+              <span class="inline-block px-2.5 py-0.5 bg-white/20 backdrop-blur-sm rounded-full text-[10px] font-extrabold uppercase tracking-wider mb-1.5 text-white border border-white/30">
+                ${banner.badge_text || banner.tag}
+              </span>
+              <h3 class="text-sm xl:text-base font-extrabold leading-snug line-clamp-2 drop-shadow-sm mb-1">${banner.title}</h3>
+              <p class="text-[11px] xl:text-xs text-white/90 line-clamp-1 mb-2">${banner.description || banner.subtitle}</p>
+              <span class="inline-flex items-center gap-1.5 text-[11px] font-extrabold bg-white/20 group-hover:bg-white group-hover:text-slate-900 px-3 py-1 rounded-full transition">
+                <span>${banner.button_text || 'Lihat Promo'}</span>
+                <i class="fas fa-arrow-right text-[9px]"></i>
+              </span>
+            </div>
+            <div class="w-20 h-20 xl:w-24 xl:h-24 rounded-xl overflow-hidden shadow-lg border-2 border-white/30 shrink-0">
+              <img src="${imgSrc}" alt="${banner.title}" class="hero-side-thumb w-full h-full object-cover transition-transform duration-300" onerror="if(this.dataset.errored) return; this.dataset.errored='1'; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
+            </div>
+          </a>
+        `;
+      }).join("");
+    } else {
+      sideContainer.innerHTML = "";
+      sideContainer.classList.add("hidden");
+      sideContainer.classList.remove("lg:grid", "single-side");
+    }
+  }
+
+  // Render Main Banner Slider (Kiri di Desktop, Penuh di Mobile)
+  bannerWrapper.innerHTML = mainSlides.map((banner) => {
     const imgSrc = formatGoogleDriveImageUrl(banner.image_url || banner.image);
     return `
-      <div class="banner-slide flex-shrink-0 w-full relative rounded-2xl overflow-hidden p-6 md:p-10 text-white min-h-[200px] md:min-h-[260px] flex items-center justify-between" style="background: ${banner.bgGradient}">
-        <div class="z-10 max-w-xl">
-          <span class="inline-block px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-xs font-extrabold uppercase tracking-wider mb-2 text-white border border-white/30">
+      <div class="banner-slide flex-shrink-0 w-full relative rounded-2xl overflow-hidden p-5 sm:p-7 lg:p-8 text-white min-h-[195px] sm:min-h-[235px] lg:min-h-[290px] flex items-center justify-between gap-3" style="background: ${banner.bgGradient}">
+        <div class="z-10 max-w-lg">
+          <span class="inline-block px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-[11px] font-extrabold uppercase tracking-wider mb-2 text-white border border-white/30">
             ${banner.badge_text || banner.tag}
           </span>
-          <h2 class="text-2xl md:text-4xl font-extrabold mb-2 leading-tight drop-shadow-sm">${banner.title}</h2>
-          <p class="text-sm md:text-lg opacity-95 mb-4 font-medium">${banner.description || banner.subtitle}</p>
-          <a href="${banner.button_url || '#katalog'}" class="inline-flex items-center gap-2 bg-white text-slate-900 font-bold px-5 py-2.5 rounded-full hover:bg-slate-100 transition shadow-lg text-sm md:text-base">
+          <h2 class="text-xl sm:text-3xl lg:text-[32px] font-extrabold mb-2 leading-tight drop-shadow-sm">${banner.title}</h2>
+          <p class="text-xs sm:text-base opacity-95 mb-4 font-medium line-clamp-2">${banner.description || banner.subtitle}</p>
+          <a href="${banner.button_url || '#katalog'}" class="inline-flex items-center gap-2 bg-white text-slate-900 font-bold px-4 sm:px-5 py-2 sm:py-2.5 rounded-full hover:bg-slate-100 transition shadow-lg text-xs sm:text-sm">
             <span>${banner.button_text || 'Lihat Katalog Produk'}</span>
             <i class="fas fa-arrow-right text-[#ff66c4]"></i>
           </a>
         </div>
-        <div class="w-24 h-24 sm:w-36 sm:h-36 md:w-64 md:h-48 rounded-xl overflow-hidden shadow-2xl border-2 border-white/30 shrink-0 transform md:rotate-2 ml-2">
+        <div class="w-24 h-24 sm:w-36 sm:h-36 lg:w-52 lg:h-44 rounded-xl overflow-hidden shadow-2xl border-2 border-white/30 shrink-0 transform lg:rotate-2">
           <img src="${imgSrc}" alt="${banner.title}" class="w-full h-full object-cover" onerror="if(this.dataset.errored) return; this.dataset.errored='1'; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
         </div>
       </div>
     `;
   }).join("");
 
-  bannerDots.innerHTML = bannersList.map((_, idx) => `
-    <button onclick="goToBanner(${idx})" class="w-3 h-3 rounded-full transition-all duration-300 ${idx === 0 ? 'bg-[#38b6ff] w-8' : 'bg-slate-300'}" id="dot-${idx}" aria-label="Slide ${idx + 1}"></button>
-  `).join("");
+  // Tampilkan dots & tombol panah hanya jika mainSlides > 1
+  const hasMultipleMain = mainSlides.length > 1;
+  bannerDots.classList.toggle("hidden", !hasMultipleMain);
+  bannerDots.innerHTML = hasMultipleMain
+    ? mainSlides.map((_, idx) => `
+        <button type="button" onclick="goToBanner(${idx})" class="w-2.5 h-2.5 rounded-full transition-all duration-300 ${idx === 0 ? 'bg-[#38b6ff] w-7' : 'bg-white/70 hover:bg-white'}" id="dot-${idx}" aria-label="Slide ${idx + 1}"></button>
+      `).join("")
+    : "";
+
+  // Pertahankan class 'hidden' agar tombol panah tidak muncul di mobile
+  if (prevBtn && nextBtn) {
+    prevBtn.classList.add("hidden");
+    prevBtn.classList.toggle("sm:inline-flex", hasMultipleMain);
+    nextBtn.classList.add("hidden");
+    nextBtn.classList.toggle("sm:inline-flex", hasMultipleMain);
+  }
+
+  // Touch swipe support untuk mode mobile
+  if (!bannerTouchBound) {
+    bannerTouchBound = true;
+    let touchStartX = 0;
+    bannerWrapper.addEventListener("touchstart", (e) => {
+      touchStartX = e.changedTouches[0].screenX;
+    }, { passive: true });
+    bannerWrapper.addEventListener("touchend", (e) => {
+      if (activeMainBanners.length <= 1) return;
+      const diff = e.changedTouches[0].screenX - touchStartX;
+      if (Math.abs(diff) > 40) {
+        stepBanner(diff < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+  }
 
   updateBannerPosition();
   startBannerAutoPlay();
@@ -2627,15 +2735,23 @@ function renderBannerSlider() {
 
 function startBannerAutoPlay() {
   clearInterval(bannerInterval);
-  if (bannersList.length <= 1) return;
+  if (activeMainBanners.length <= 1) return;
   bannerInterval = setInterval(() => {
-    currentBannerIndex = (currentBannerIndex + 1) % bannersList.length;
+    currentBannerIndex = (currentBannerIndex + 1) % activeMainBanners.length;
     updateBannerPosition();
   }, 4500);
 }
 
+function stepBanner(delta) {
+  if (activeMainBanners.length <= 1) return;
+  currentBannerIndex = (currentBannerIndex + delta + activeMainBanners.length) % activeMainBanners.length;
+  updateBannerPosition();
+  startBannerAutoPlay();
+}
+window.stepBanner = stepBanner;
+
 function goToBanner(index) {
-  if (index < 0 || index >= bannersList.length) return;
+  if (index < 0 || index >= activeMainBanners.length) return;
   currentBannerIndex = index;
   updateBannerPosition();
   startBannerAutoPlay();
@@ -2643,17 +2759,17 @@ function goToBanner(index) {
 
 function updateBannerPosition() {
   const bannerWrapper = document.getElementById("bannerWrapper");
-  if (!bannerWrapper || bannersList.length === 0) return;
+  if (!bannerWrapper || activeMainBanners.length === 0) return;
 
   bannerWrapper.style.transform = `translateX(-${currentBannerIndex * 100}%)`;
 
-  bannersList.forEach((_, idx) => {
+  activeMainBanners.forEach((_, idx) => {
     const dot = document.getElementById(`dot-${idx}`);
     if (dot) {
       if (idx === currentBannerIndex) {
-        dot.className = "w-8 h-3 rounded-full bg-[#38b6ff] transition-all duration-300";
+        dot.className = "w-7 h-2.5 rounded-full bg-[#38b6ff] transition-all duration-300";
       } else {
-        dot.className = "w-3 h-3 rounded-full bg-slate-300 transition-all duration-300";
+        dot.className = "w-2.5 h-2.5 rounded-full bg-white/70 hover:bg-white transition-all duration-300";
       }
     }
   });
