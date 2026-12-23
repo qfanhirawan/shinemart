@@ -2647,22 +2647,10 @@ function renderBannerSlider() {
       sideContainer.classList.toggle("single-side", sideSlides.length === 1);
       sideContainer.innerHTML = sideSlides.map((banner) => {
         const imgSrc = formatGoogleDriveImageUrl(banner.image_url || banner.image);
+        const safeTitle = String(banner.title || "Promo Shinemart").replace(/"/g, "&quot;");
         return `
-          <a href="${banner.button_url || '#katalog'}" class="hero-side-card group" style="background: ${banner.bgGradient}">
-            <div class="z-10 min-w-0 flex-1">
-              <span class="inline-block px-2.5 py-0.5 bg-white/20 backdrop-blur-sm rounded-full text-[10px] font-extrabold uppercase tracking-wider mb-1.5 text-white border border-white/30">
-                ${banner.badge_text || banner.tag}
-              </span>
-              <h3 class="text-sm xl:text-base font-extrabold leading-snug line-clamp-2 drop-shadow-sm mb-1">${banner.title}</h3>
-              <p class="text-[11px] xl:text-xs text-white/90 line-clamp-1 mb-2">${banner.description || banner.subtitle}</p>
-              <span class="inline-flex items-center gap-1.5 text-[11px] font-extrabold bg-white/20 group-hover:bg-white group-hover:text-slate-900 px-3 py-1 rounded-full transition">
-                <span>${banner.button_text || 'Lihat Promo'}</span>
-                <i class="fas fa-arrow-right text-[9px]"></i>
-              </span>
-            </div>
-            <div class="w-20 h-20 xl:w-24 xl:h-24 rounded-xl overflow-hidden shadow-lg border-2 border-white/30 shrink-0">
-              <img src="${imgSrc}" alt="${banner.title}" class="hero-side-thumb w-full h-full object-cover transition-transform duration-300" onerror="if(this.dataset.errored) return; this.dataset.errored='1'; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
-            </div>
+          <a href="${banner.button_url || '#katalog'}" class="hero-side-card group" title="${safeTitle}">
+            <img src="${imgSrc}" alt="${safeTitle}" class="hero-side-thumb w-full h-full object-cover block transition-transform duration-300" onerror="if(this.dataset.errored) return; this.dataset.errored='1'; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
           </a>
         `;
       }).join("");
@@ -2673,26 +2661,14 @@ function renderBannerSlider() {
     }
   }
 
-  // Render Main Banner Slider (Kiri di Desktop, Penuh di Mobile)
+  // Render Main Banner Slider (Full Image — Kiri di Desktop, Penuh di Mobile)
   bannerWrapper.innerHTML = mainSlides.map((banner) => {
     const imgSrc = formatGoogleDriveImageUrl(banner.image_url || banner.image);
+    const safeTitle = String(banner.title || "Promo Shinemart").replace(/"/g, "&quot;");
     return `
-      <div class="banner-slide flex-shrink-0 w-full relative rounded-2xl overflow-hidden p-5 sm:p-7 lg:p-8 text-white min-h-[195px] sm:min-h-[235px] lg:min-h-[290px] flex items-center justify-between gap-3" style="background: ${banner.bgGradient}">
-        <div class="z-10 max-w-lg">
-          <span class="inline-block px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-[11px] font-extrabold uppercase tracking-wider mb-2 text-white border border-white/30">
-            ${banner.badge_text || banner.tag}
-          </span>
-          <h2 class="text-xl sm:text-3xl lg:text-[32px] font-extrabold mb-2 leading-tight drop-shadow-sm">${banner.title}</h2>
-          <p class="text-xs sm:text-base opacity-95 mb-4 font-medium line-clamp-2">${banner.description || banner.subtitle}</p>
-          <a href="${banner.button_url || '#katalog'}" class="inline-flex items-center gap-2 bg-white text-slate-900 font-bold px-4 sm:px-5 py-2 sm:py-2.5 rounded-full hover:bg-slate-100 transition shadow-lg text-xs sm:text-sm">
-            <span>${banner.button_text || 'Lihat Katalog Produk'}</span>
-            <i class="fas fa-arrow-right text-[#ff66c4]"></i>
-          </a>
-        </div>
-        <div class="w-24 h-24 sm:w-36 sm:h-36 lg:w-52 lg:h-44 rounded-xl overflow-hidden shadow-2xl border-2 border-white/30 shrink-0 transform lg:rotate-2">
-          <img src="${imgSrc}" alt="${banner.title}" class="w-full h-full object-cover" onerror="if(this.dataset.errored) return; this.dataset.errored='1'; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
-        </div>
-      </div>
+      <a href="${banner.button_url || '#katalog'}" class="banner-slide flex-shrink-0 w-full h-full relative block overflow-hidden bg-slate-200 group" title="${safeTitle}">
+        <img src="${imgSrc}" alt="${safeTitle}" class="w-full h-full object-cover block transition-transform duration-500 group-hover:scale-[1.02]" onerror="if(this.dataset.errored) return; this.dataset.errored='1'; this.src='https://images.unsplash.com/photo-1542838132-92c53300491e?w=800';">
+      </a>
     `;
   }).join("");
 
