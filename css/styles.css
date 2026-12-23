@@ -534,3 +534,167 @@ body {
   scrollbar-width: none;
 }
 
+/* ==========================================================================
+   SEASONAL WEBSITE THEMES (Default, Ramadhan, Natal & Tahun Baru, Kemerdekaan)
+   ========================================================================== */
+@keyframes seasonalSwayA {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+
+@keyframes seasonalSwayB {
+  0%, 100% { transform: rotate(3.5deg); }
+  50% { transform: rotate(-3.5deg); }
+}
+
+@keyframes seasonalBulbA {
+  0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px currentColor); }
+  50% { opacity: 0.42; filter: drop-shadow(0 0 1px currentColor); }
+}
+
+@keyframes seasonalBulbB {
+  0%, 100% { opacity: 0.45; filter: drop-shadow(0 0 1px currentColor); }
+  50% { opacity: 1; filter: drop-shadow(0 0 7px currentColor); }
+}
+
+@keyframes seasonalWave {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(2px); }
+}
+
+.seasonal-sway-a {
+  transform-origin: top center;
+  animation: seasonalSwayA 4.2s ease-in-out infinite;
+}
+
+.seasonal-sway-b {
+  transform-origin: top center;
+  animation: seasonalSwayB 4.8s ease-in-out infinite;
+}
+
+.seasonal-bulb-a { animation: seasonalBulbA 1.7s ease-in-out infinite; }
+.seasonal-bulb-b { animation: seasonalBulbB 2.1s ease-in-out infinite; }
+.seasonal-wave { animation: seasonalWave 3.5s ease-in-out infinite; }
+
+#seasonalFxCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 45;
+}
+
+#seasonalOrnamentsLayer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 74px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 25;
+}
+
+@media (max-width: 639px) {
+  #seasonalOrnamentsLayer {
+    height: 52px;
+  }
+}
+
+/* Ramadhan & Idul Fitri */
+body.theme-ramadhan {
+  background-color: #f2f9f5 !important;
+}
+body.theme-ramadhan #topNoticeBar {
+  background: linear-gradient(90deg, #064e3b 0%, #047857 55%, #b45309 100%) !important;
+}
+body.theme-ramadhan #mainSiteHeader {
+  background: rgba(255, 253, 246, 0.95) !important;
+  border-bottom-color: #a7f3d0 !important;
+}
+body.theme-ramadhan #headerCartBtn {
+  background: #ecfdf5 !important;
+  border-color: #6ee7b7 !important;
+  color: #047857 !important;
+}
+body.theme-ramadhan #headerCartBtn i {
+  color: #047857 !important;
+}
+body.theme-ramadhan #cartCountBadge {
+  background: #d97706 !important;
+}
+body.theme-ramadhan #headerWaBtn {
+  background: linear-gradient(90deg, #059669 0%, #047857 100%) !important;
+  box-shadow: 0 8px 20px rgba(4, 120, 87, 0.28) !important;
+  animation: none !important;
+}
+body.theme-ramadhan .category-pill.active {
+  background: linear-gradient(135deg, #047857 0%, #059669 100%) !important;
+  border-color: #047857 !important;
+}
+
+/* Natal & Tahun Baru */
+body.theme-natal {
+  background-color: #f4f7fb !important;
+}
+body.theme-natal #topNoticeBar {
+  background: linear-gradient(90deg, #7f1d1d 0%, #b91c1c 48%, #15803d 100%) !important;
+}
+body.theme-natal #mainSiteHeader {
+  background: rgba(255, 255, 255, 0.95) !important;
+  border-bottom-color: #fecaca !important;
+}
+body.theme-natal #headerCartBtn {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+  color: #b91c1c !important;
+}
+body.theme-natal #headerCartBtn i {
+  color: #b91c1c !important;
+}
+body.theme-natal #cartCountBadge {
+  background: #15803d !important;
+}
+body.theme-natal #headerWaBtn {
+  background: linear-gradient(90deg, #16a34a 0%, #15803d 100%) !important;
+  box-shadow: 0 8px 20px rgba(21, 128, 61, 0.28) !important;
+  animation: none !important;
+}
+body.theme-natal .category-pill.active {
+  background: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%) !important;
+  border-color: #b91c1c !important;
+}
+
+/* Kemerdekaan RI (17 Agustus) */
+body.theme-kemerdekaan {
+  background-color: #fdf6f6 !important;
+}
+body.theme-kemerdekaan #topNoticeBar {
+  background: linear-gradient(90deg, #991b1b 0%, #dc2626 60%, #b91c1c 100%) !important;
+}
+body.theme-kemerdekaan #mainSiteHeader {
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-bottom-color: #fca5a5 !important;
+}
+body.theme-kemerdekaan #headerCartBtn {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+  color: #dc2626 !important;
+}
+body.theme-kemerdekaan #headerCartBtn i {
+  color: #dc2626 !important;
+}
+body.theme-kemerdekaan #cartCountBadge {
+  background: #b45309 !important;
+}
+body.theme-kemerdekaan #headerWaBtn {
+  background: linear-gradient(90deg, #dc2626 0%, #991b1b 100%) !important;
+  box-shadow: 0 8px 20px rgba(220, 38, 38, 0.28) !important;
+  animation: none !important;
+}
+body.theme-kemerdekaan .category-pill.active {
+  background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%) !important;
+  border-color: #b91c1c !important;
+}
+

@@ -752,8 +752,54 @@ let bannerInterval = null;
 let currentPage = 1;
 const ITEMS_PER_PAGE = 50;
 
+const WEBSITE_THEME_CACHE_KEY = "shinemart_website_theme_v1";
+
+async function initSeasonalTheme() {
+  if (!window.ShinemartSeasonalTheme) return;
+
+  // 1. Apply cached theme instantly (zero flicker)
+  try {
+    const cachedRaw = localStorage.getItem(WEBSITE_THEME_CACHE_KEY);
+    if (cachedRaw) {
+      window.ShinemartSeasonalTheme.applyToStorefront(cachedRaw);
+    }
+  } catch (_) {}
+
+  // 2. Sync live theme configuration from Supabase store_settings
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  try {
+    const { data, error } = await sb
+      .from("store_settings")
+      .select("auto_close_notes")
+      .eq("id", "website_theme")
+      .maybeSingle();
+
+    if (error) {
+      console.warn("[SeasonalTheme] Gagal memuat tema dari Supabase:", error.message);
+      return;
+    }
+
+    if (data && data.auto_close_notes) {
+      const normalized = window.ShinemartSeasonalTheme.normalizeConfig(data.auto_close_notes);
+      try {
+        localStorage.setItem(WEBSITE_THEME_CACHE_KEY, JSON.stringify(normalized));
+      } catch (_) {}
+      window.ShinemartSeasonalTheme.applyToStorefront(normalized);
+    } else {
+      try {
+        localStorage.removeItem(WEBSITE_THEME_CACHE_KEY);
+      } catch (_) {}
+      window.ShinemartSeasonalTheme.applyToStorefront({ theme: "default" });
+    }
+  } catch (err) {
+    console.warn("[SeasonalTheme] Error sync tema:", err);
+  }
+}
+
 // Initial Load
 document.addEventListener("DOMContentLoaded", () => {
+  initSeasonalTheme();
   loadCartFromStorage();
   initBannerSlider();
   setupEventListeners();

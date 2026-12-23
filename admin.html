@@ -58,7 +58,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Anton&family=Barlow+Condensed:wght@700;800;900&family=Bricolage+Grotesque:wght@700;800&family=DM+Sans:wght@500;700&family=Fredoka:wght@600;700&family=Lilita+One&family=Montserrat:wght@600;700;800;900&family=Nunito:wght@600;700;800&family=Playfair+Display:wght@700;800;900&family=Poppins:wght@500;600;700;800&display=swap">
 
   <!-- Custom Styles System -->
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=2.6">
   <link rel="stylesheet" href="css/flyer-print.css?v=2.1">
 </head>
 
@@ -222,6 +222,15 @@
             <i class="fas fa-print"></i>
           </span>
           <span class="sidebar-label flex-1 truncate">Cetak Flyer A4</span>
+        </button>
+
+        <button id="tabBtnTheme" onclick="switchAdminTab('theme')" title="Tema Website"
+          class="sidebar-nav-btn">
+          <span class="sidebar-icon-box text-amber-500">
+            <i class="fas fa-palette"></i>
+          </span>
+          <span class="sidebar-label flex-1 truncate">Tema Website</span>
+          <span id="adminThemeActiveBadge" class="sidebar-badge bg-amber-100 text-amber-700 text-[10px] font-black px-2 py-0.5 rounded-full">Default</span>
         </button>
 
         <div class="my-1.5 border-t border-slate-100"></div>
@@ -1921,6 +1930,206 @@
     </div>
     <!-- END FLYER PRINT A4 TAB SECTION -->
 
+    <!-- ================= 6. SEASONAL WEBSITE THEME TAB SECTION ================= -->
+    <div id="themeTabSection" class="hidden space-y-6">
+
+      <!-- Info Banner -->
+      <div class="bg-gradient-to-r from-sky-50 via-white to-amber-50 border border-sky-200/80 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <div class="flex items-start gap-3">
+          <span class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 text-base">
+            <i class="fas fa-palette"></i>
+          </span>
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Tema Musiman Website Pengunjung</h2>
+            <p class="text-xs text-slate-500 leading-relaxed mt-0.5">
+              Aktifkan nuansa <strong>Ramadhan</strong>, <strong>Natal &amp; Tahun Baru</strong> (salju turun + kembang api), atau <strong>Kemerdekaan RI</strong> di halaman depan <span class="font-bold text-slate-700">shinemart.id</span>.
+              Tersimpan langsung di tabel <code class="px-1.5 py-0.5 bg-slate-100 rounded text-[11px] font-bold">store_settings</code> (<code class="px-1.5 py-0.5 bg-slate-100 rounded text-[11px] font-bold">id: website_theme</code>) — tanpa perlu tabel SQL baru.
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="resetWebsiteThemeToDefault()"
+            class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs transition flex items-center gap-1.5">
+            <i class="fas fa-rotate-left"></i>
+            <span>Reset Default</span>
+          </button>
+          <button type="button" id="btnSaveWebsiteTheme" onclick="saveWebsiteThemeSettings()"
+            class="px-4 py-2 rounded-xl bg-gradient-to-r from-[#38b6ff] to-[#0077d6] hover:from-[#0077d6] hover:to-[#005ea8] text-white font-extrabold text-xs shadow-sm transition flex items-center gap-1.5">
+            <i class="fas fa-save"></i>
+            <span>Simpan &amp; Terapkan ke Website</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Theme Selection Grid -->
+      <div class="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-slate-800">1. Pilih Preset Tema</h3>
+          <span class="text-[11px] font-semibold text-slate-400">Klik kartu untuk melihat pratinjau langsung</span>
+        </div>
+        <div id="adminThemeCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <!-- Rendered by js/admin.js -->
+        </div>
+      </div>
+
+      <!-- Customization Controls -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Left: Effects & Schedule -->
+        <div class="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 text-xs">
+          <h3 class="text-sm font-extrabold text-slate-800">2. Pengaturan Efek &amp; Jadwal</h3>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1.5">Intensitas Efek Partikel</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-theme-intensity="low" onclick="setAdminThemeIntensity('low')"
+                class="admin-theme-intensity-btn py-2 px-3 rounded-xl border border-slate-200 font-bold text-slate-600 transition">
+                Halus
+              </button>
+              <button type="button" data-theme-intensity="medium" onclick="setAdminThemeIntensity('medium')"
+                class="admin-theme-intensity-btn py-2 px-3 rounded-xl border border-slate-200 font-bold text-slate-600 transition">
+                Sedang
+              </button>
+              <button type="button" data-theme-intensity="high" onclick="setAdminThemeIntensity('high')"
+                class="admin-theme-intensity-btn py-2 px-3 rounded-xl border border-slate-200 font-bold text-slate-600 transition">
+                Meriah
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-2.5 pt-1">
+            <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70 transition">
+              <div>
+                <div class="font-bold text-slate-800" id="themeParticlesToggleLabel">Efek Partikel Musiman</div>
+                <div class="text-[11px] text-slate-500">Salju turun / bintang emas / konfeti (otomatis lebih ringan di HP)</div>
+              </div>
+              <input type="checkbox" id="themeEnableParticles" checked onchange="updateAdminThemePreview()" class="w-4 h-4 accent-[#0077d6] shrink-0">
+            </label>
+
+            <label class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70 transition">
+              <div>
+                <div class="font-bold text-slate-800">Ornamen Gantung Header</div>
+                <div class="text-[11px] text-slate-500">Garland lampu Natal, lentera Ramadhan, atau bendera Merah-Putih</div>
+              </div>
+              <input type="checkbox" id="themeEnableOrnaments" checked onchange="updateAdminThemePreview()" class="w-4 h-4 accent-[#0077d6] shrink-0">
+            </label>
+
+            <label id="themeFireworksRow" class="hidden flex items-center justify-between gap-3 p-3 rounded-xl bg-rose-50/70 border border-rose-200 cursor-pointer hover:bg-rose-50 transition">
+              <div>
+                <div class="font-bold text-rose-800">Percikan Kembang Api Tahun Baru</div>
+                <div class="text-[11px] text-rose-600">Khusus tema Natal &amp; Tahun Baru</div>
+              </div>
+              <input type="checkbox" id="themeEnableFireworks" checked onchange="updateAdminThemePreview()" class="w-4 h-4 accent-[#b91c1c] shrink-0">
+            </label>
+          </div>
+
+          <div class="pt-2 border-t border-slate-100 space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="font-bold text-slate-700">Jadwal Tayang Otomatis (Opsional)</label>
+              <button type="button" onclick="clearAdminThemeSchedule()" class="text-[11px] font-bold text-[#0077d6] hover:underline">
+                Hapus Jadwal
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <span class="block text-[11px] text-slate-500 font-semibold mb-1">Mulai Tanggal</span>
+                <input type="date" id="themeStartDateInput" onchange="updateAdminThemePreview()"
+                  class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-700 outline-none focus:border-[#38b6ff]">
+              </div>
+              <div>
+                <span class="block text-[11px] text-slate-500 font-semibold mb-1">Berakhir Tanggal</span>
+                <input type="date" id="themeEndDateInput" onchange="updateAdminThemePreview()"
+                  class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-700 outline-none focus:border-[#38b6ff]">
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-400">Jika dikosongkan, tema langsung aktif terus sampai diganti manual. Di luar rentang tanggal, website otomatis kembali ke tema Default.</p>
+          </div>
+        </div>
+
+        <!-- Right: Notice Bar Copy -->
+        <div class="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-slate-800">3. Teks Ucapan Top Bar</h3>
+            <button type="button" onclick="fillAdminThemeDefaultNotice()"
+              class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0077d6] font-bold text-[11px] transition">
+              Isi Teks Default Tema
+            </button>
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Label Badge Kecil</label>
+            <input type="text" id="themeNoticeBadgeInput" maxlength="28" oninput="updateAdminThemePreview()"
+              placeholder="Contoh: NATAL & TAHUN BARU"
+              class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 outline-none focus:border-[#38b6ff] focus:bg-white transition">
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Pesan Notice Bar</label>
+            <textarea id="themeNoticeTextInput" rows="3" maxlength="160" oninput="updateAdminThemePreview()"
+              placeholder="Contoh: Selamat Natal & Tahun Baru! Promo Pesta Frozen & Minuman hemat!"
+              class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 outline-none focus:border-[#38b6ff] focus:bg-white transition"></textarea>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-500 space-y-1">
+            <div class="font-bold text-slate-700 flex items-center gap-1.5">
+              <i class="fas fa-shield-halved text-emerald-500"></i>
+              Aman untuk Belanja Pelanggan
+            </div>
+            <p>Semua efek salju, bintang, konfeti, dan ornamen memakai <code class="font-bold">pointer-events: none</code> sehingga tidak pernah menghalangi klik produk, pencarian, atau tombol <strong>+ Keranjang</strong>.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Storefront Mini-Preview -->
+      <div class="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-800">4. Pratinjau Langsung (Live Preview)</h3>
+            <p class="text-[11px] text-slate-400">Simulasi tampilan bar atas, header, ornamen, dan efek animasi sebelum diterapkan ke website</p>
+          </div>
+          <span id="adminThemePreviewLabel" class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-extrabold">Default Shinemart</span>
+        </div>
+
+        <div id="adminThemePreviewSurface" class="relative rounded-2xl overflow-hidden border border-slate-200 shadow-inner min-h-[270px] transition-colors duration-300" style="background: #f8fafc;">
+          <canvas id="adminThemePreviewCanvas" class="pointer-events-none absolute inset-0 w-full h-full z-20"></canvas>
+
+          <!-- Mock Notice Bar -->
+          <div id="adminThemePreviewNoticeBar" class="relative z-10 px-4 py-2 text-center text-xs font-semibold text-white flex flex-wrap items-center justify-center gap-2 transition-all duration-300" style="background: linear-gradient(90deg, #38b6ff 0%, #ff66c4 100%);">
+            <span id="adminThemePreviewBadge" class="bg-white/20 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border border-white/30">INFO TOKO</span>
+            <span id="adminThemePreviewText">⚡ Buka Setiap Hari 07.00 - 22.00 WIB | Pesan Multi-Item via WhatsApp dikirim cepat!</span>
+          </div>
+
+          <!-- Mock Header + Ornaments -->
+          <div class="relative z-10">
+            <div id="adminThemePreviewHeader" class="h-14 px-5 flex items-center justify-between border-b transition-colors duration-300" style="background: rgba(255,255,255,0.95); border-color: #e2e8f0;">
+              <img src="assets/images/shinemart_logo.svg" alt="Shinemart" class="h-8 w-auto object-contain" onerror="this.onerror=null; this.src='assets/images/shinemart_logo.png';">
+              <div class="flex items-center gap-2">
+                <span id="adminThemePreviewCart" class="px-3 py-1.5 rounded-full text-[11px] font-extrabold border">Keranjang</span>
+                <span id="adminThemePreviewWa" class="px-3 py-1.5 rounded-full text-[11px] font-extrabold text-white">Chat Kasir WA</span>
+              </div>
+            </div>
+            <div id="adminThemePreviewOrnaments" class="pointer-events-none absolute left-0 right-0 top-full h-[68px] overflow-hidden z-20"></div>
+          </div>
+
+          <!-- Mock Content -->
+          <div class="relative z-0 p-5 pt-7 space-y-3">
+            <div id="adminThemePreviewHero" class="rounded-2xl p-5 text-white shadow-md transition-all duration-300" style="background: linear-gradient(125deg, #071e46 0%, #0284c7 58%, #38b6ff 100%);">
+              <span class="inline-block px-2.5 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold uppercase tracking-wider mb-1.5">PREVIEW STOREFRONT</span>
+              <h4 id="adminThemePreviewHeroTitle" class="text-lg sm:text-xl font-black leading-tight">Belanja Harian Hemat &amp; Lengkap</h4>
+              <p class="text-xs text-white/90 mt-1">Foto produk 1:1 dan tombol keranjang tetap bersih serta mudah dibaca pengunjung.</p>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div class="bg-white rounded-xl border border-slate-200 p-2.5 text-center text-[11px] font-bold text-slate-600">Frozen Food</div>
+              <div class="bg-white rounded-xl border border-slate-200 p-2.5 text-center text-[11px] font-bold text-slate-600">Minuman Segar</div>
+              <div class="bg-white rounded-xl border border-slate-200 p-2.5 text-center text-[11px] font-bold text-slate-600">Sembako</div>
+              <div class="bg-white rounded-xl border border-slate-200 p-2.5 text-center text-[11px] font-bold text-slate-600">Perawatan</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+    <!-- END SEASONAL WEBSITE THEME TAB SECTION -->
+
     </div>
     <!-- END RIGHT WORKSPACE COLUMN -->
 
@@ -3420,8 +3629,10 @@
     </div>
   </div>
 
+  <!-- Seasonal Theme Engine -->
+  <script src="js/seasonal-theme.js?v=1.0"></script>
   <!-- Script Khusus Admin -->
-  <script src="js/admin.js?v=5.9-solid-promo"></script>
+  <script src="js/admin.js?v=6.0-seasonal-theme"></script>
   <script src="js/admin-orders.js"></script>
   <script src="js/admin-flyer.js?v=2.1"></script>
 
@@ -3463,6 +3674,12 @@
         sub: "Buat katalog brosur A4 siap cetak dengan background custom",
         icon: '<i class="fas fa-print text-[#ff66c4]"></i>',
         activeCls: "sidebar-nav-btn is-active-pink"
+      },
+      theme: {
+        title: "Tema Website",
+        sub: "Aktifkan tema Ramadhan, Natal & Tahun Baru, atau Kemerdekaan di halaman depan",
+        icon: '<i class="fas fa-palette text-amber-500"></i>',
+        activeCls: "sidebar-nav-btn is-active"
       }
     };
 
@@ -3500,7 +3717,8 @@
         banners: document.getElementById("bannersTabSection"),
         sections: document.getElementById("sectionsTabSection"),
         appSettings: document.getElementById("appSettingsTabSection"),
-        flyer: document.getElementById("flyerTabSection")
+        flyer: document.getElementById("flyerTabSection"),
+        theme: document.getElementById("themeTabSection")
       };
 
       const buttons = {
@@ -3509,7 +3727,8 @@
         banners: document.getElementById("tabBtnBanners"),
         sections: document.getElementById("tabBtnSections"),
         appSettings: document.getElementById("tabBtnAppSettings"),
-        flyer: document.getElementById("tabBtnFlyer")
+        flyer: document.getElementById("tabBtnFlyer"),
+        theme: document.getElementById("tabBtnTheme")
       };
 
       const btnTopAddBanner = document.getElementById("btnTopAddBanner");
@@ -3559,6 +3778,8 @@
         if (typeof loadStoreOperationalSettings === "function") loadStoreOperationalSettings();
       } else if (key === "flyer") {
         if (typeof initAdminFlyerTab === "function") initAdminFlyerTab();
+      } else if (key === "theme") {
+        if (typeof initAdminThemeTab === "function") initAdminThemeTab();
       } else {
         if (typeof loadSupabaseProductsList === "function") loadSupabaseProductsList();
       }

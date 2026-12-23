@@ -95,22 +95,24 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Custom Styles System -->
-  <link rel="stylesheet" href="css/styles.css?v=2.5">
+  <link rel="stylesheet" href="css/styles.css?v=2.6">
 </head>
 
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-[#ff66c4] selection:text-white">
+  <!-- Seasonal Theme Particle Overlay (Salju / Bintang Ramadhan / Konfeti) -->
+  <canvas id="seasonalFxCanvas" aria-hidden="true"></canvas>
 
   <!-- ================= TOP NOTICE BAR ================= -->
-  <div
+  <div id="topNoticeBar"
     class="bg-gradient-to-r from-[#38b6ff] to-[#ff66c4] text-white text-xs py-2 px-4 text-center font-medium flex items-center justify-center gap-2 shadow-sm">
-    <span
+    <span id="topNoticeBadge"
       class="bg-white/20 backdrop-blur-sm text-white text-[10px] uppercase font-extrabold px-2.5 py-0.5 rounded-full border border-white/30">INFO
       TOKO</span>
-    <span>⚡ Buka Setiap Hari 07.00 - 22.00 WIB | Pesan Multi-Item via WhatsApp dikirim cepat!</span>
+    <span id="topNoticeText">⚡ Buka Setiap Hari 07.00 - 22.00 WIB | Pesan Multi-Item via WhatsApp dikirim cepat!</span>
   </div>
 
   <!-- ================= MAIN HEADER / NAVBAR ================= -->
-  <header class="header-glass sticky top-0 z-30 transition-all duration-300">
+  <header id="mainSiteHeader" class="header-glass sticky top-0 z-30 transition-all duration-300">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="flex items-center justify-between h-20">
 
@@ -152,7 +154,7 @@
           </button>
 
           <!-- WhatsApp Kasir CTA Button -->
-          <button onclick="openGeneralWhatsApp('kasir')"
+          <button id="headerWaBtn" onclick="openGeneralWhatsApp('kasir')"
             class="brand-pulse-btn bg-gradient-to-r from-[#38b6ff] to-[#0099ff] hover:from-[#0099ff] hover:to-[#0077d6] text-white font-extrabold px-4 md:px-5 py-2.5 rounded-full flex items-center gap-2 shadow-lg shadow-sky-400/30 transition-all text-xs md:text-sm">
             <i class="fab fa-whatsapp text-lg md:text-xl"></i>
             <span class="hidden sm:inline">Chat Kasir WA</span>
@@ -162,6 +164,8 @@
 
       </div>
     </div>
+    <!-- Seasonal Theme Hanging Ornaments -->
+    <div id="seasonalOrnamentsLayer" aria-hidden="true"></div>
   </header>
 
   <!-- ================= HERO & BANNER BENTO SECTION ================= -->
@@ -954,8 +958,10 @@
     </div>
   </div>
 
+  <!-- Seasonal Theme Engine -->
+  <script src="js/seasonal-theme.js?v=1.0"></script>
   <!-- Application Logic JavaScript Khusus Pengunjung -->
-  <script src="js/app.js?v=4.4"></script>
+  <script src="js/app.js?v=4.5"></script>
 </body>
 
 </html>

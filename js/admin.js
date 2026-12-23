@@ -163,6 +163,9 @@ async function checkAdminAuth() {
       if (typeof loadMobileSectionsList === "function") {
         loadMobileSectionsList();
       }
+      if (typeof syncAdminThemeBadgeOnly === "function") {
+        syncAdminThemeBadgeOnly();
+      }
     } else {
       if (loginOverlay) loginOverlay.classList.remove("hidden");
       if (mainContent) mainContent.classList.add("hidden");
@@ -2050,6 +2053,7 @@ function switchAdminTab(tabName) {
   const sectionsTab = document.getElementById("sectionsTabSection");
   const appSettingsTab = document.getElementById("appSettingsTabSection");
   const flyerTab = document.getElementById("flyerTabSection");
+  const themeTab = document.getElementById("themeTabSection");
 
   const tabBtnOrders = document.getElementById("tabBtnOrders");
   const tabBtnProducts = document.getElementById("tabBtnProducts");
@@ -2057,6 +2061,7 @@ function switchAdminTab(tabName) {
   const tabBtnSections = document.getElementById("tabBtnSections");
   const tabBtnAppSettings = document.getElementById("tabBtnAppSettings");
   const tabBtnFlyer = document.getElementById("tabBtnFlyer");
+  const tabBtnTheme = document.getElementById("tabBtnTheme");
 
   const btnTopAddBanner = document.getElementById("btnTopAddBanner");
   const btnTopAddSection = document.getElementById("btnTopAddSection");
@@ -2068,6 +2073,7 @@ function switchAdminTab(tabName) {
   if (sectionsTab) sectionsTab.classList.add("hidden");
   if (appSettingsTab) appSettingsTab.classList.add("hidden");
   if (flyerTab) flyerTab.classList.add("hidden");
+  if (themeTab) themeTab.classList.add("hidden");
 
   // Reset tombol top bar
   if (btnTopAddBanner) btnTopAddBanner.classList.add("hidden");
@@ -2081,6 +2087,7 @@ function switchAdminTab(tabName) {
   if (tabBtnSections) tabBtnSections.className = inactiveClass;
   if (tabBtnAppSettings) tabBtnAppSettings.className = inactiveClass;
   if (tabBtnFlyer) tabBtnFlyer.className = inactiveClass;
+  if (tabBtnTheme) tabBtnTheme.className = inactiveClass;
 
   if (tabName === "orders") {
     if (ordersTab) ordersTab.classList.remove("hidden");
@@ -2112,6 +2119,10 @@ function switchAdminTab(tabName) {
     if (flyerTab) flyerTab.classList.remove("hidden");
     if (tabBtnFlyer) tabBtnFlyer.className = "sidebar-nav-btn is-active-pink";
     if (typeof initAdminFlyerTab === "function") initAdminFlyerTab();
+  } else if (tabName === "theme") {
+    if (themeTab) themeTab.classList.remove("hidden");
+    if (tabBtnTheme) tabBtnTheme.className = "sidebar-nav-btn is-active";
+    if (typeof initAdminThemeTab === "function") initAdminThemeTab();
   } else {
     // Default: products
     if (productsTab) productsTab.classList.remove("hidden");
@@ -7767,6 +7778,368 @@ async function applyBulkBarcodeImport() {
     }
   }
 }
+
+/* ==============================================================================
+ * WEBSITE SEASONAL THEME MANAGER (Tab: Tema Website)
+ * Themes: default, ramadhan, natal, kemerdekaan
+ * Stored in Supabase `store_settings` with id = 'website_theme'
+ * ============================================================================== */
+let adminThemeDraft = {
+  theme: "default",
+  intensity: "medium",
+  enable_particles: true,
+  enable_ornaments: true,
+  enable_fireworks: true,
+  notice_badge: "",
+  notice_text: "",
+  start_date: "",
+  end_date: ""
+};
+let adminThemePreviewCtrl = null;
+
+function getAdminThemePresets() {
+  return (window.ShinemartSeasonalTheme && window.ShinemartSeasonalTheme.PRESETS) || {};
+}
+
+function updateAdminThemeSidebarBadge(cfg) {
+  const badge = document.getElementById("adminThemeActiveBadge");
+  if (!badge || !window.ShinemartSeasonalTheme) return;
+  const normalized = window.ShinemartSeasonalTheme.normalizeConfig(cfg);
+  const preset = window.ShinemartSeasonalTheme.PRESETS[normalized.theme] || window.ShinemartSeasonalTheme.PRESETS.default;
+  badge.textContent = preset.shortLabel || preset.label;
+  if (normalized.theme === "natal") {
+    badge.className = "sidebar-badge bg-rose-100 text-rose-700 text-[10px] font-black px-2 py-0.5 rounded-full";
+  } else if (normalized.theme === "ramadhan") {
+    badge.className = "sidebar-badge bg-emerald-100 text-emerald-700 text-[10px] font-black px-2 py-0.5 rounded-full";
+  } else if (normalized.theme === "kemerdekaan") {
+    badge.className = "sidebar-badge bg-red-100 text-red-700 text-[10px] font-black px-2 py-0.5 rounded-full";
+  } else {
+    badge.className = "sidebar-badge bg-slate-100 text-slate-600 text-[10px] font-black px-2 py-0.5 rounded-full";
+  }
+}
+
+async function syncAdminThemeBadgeOnly() {
+  const client = getAdminSupabaseClient();
+  if (!client || !window.ShinemartSeasonalTheme) return;
+  try {
+    const { data } = await client
+      .from("store_settings")
+      .select("auto_close_notes")
+      .eq("id", "website_theme")
+      .maybeSingle();
+    if (data && data.auto_close_notes) {
+      updateAdminThemeSidebarBadge(data.auto_close_notes);
+    } else {
+      updateAdminThemeSidebarBadge({ theme: "default" });
+    }
+  } catch (_) {}
+}
+
+function renderAdminThemeCards() {
+  const grid = document.getElementById("adminThemeCardsGrid");
+  const presets = getAdminThemePresets();
+  if (!grid) return;
+
+  grid.innerHTML = Object.values(presets).map((preset) => {
+    const isSelected = adminThemeDraft.theme === preset.id;
+    return `
+      <button type="button" onclick="selectAdminThemeCard('${preset.id}')"
+        class="text-left p-4 rounded-2xl border-2 transition cursor-pointer ${
+          isSelected
+            ? "border-[#0077d6] bg-sky-50/70 shadow-sm"
+            : "border-slate-200 bg-white hover:border-sky-300"
+        }">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="flex items-center">
+            <span class="w-5 h-5 rounded-full border border-black/15" style="background:${preset.swatch[0]}"></span>
+            <span class="w-5 h-5 rounded-full border border-black/15 -ml-2" style="background:${preset.swatch[1]}"></span>
+          </div>
+          <span class="text-[10px] font-black px-2 py-0.5 rounded-full ${
+            isSelected ? "bg-[#0077d6] text-white" : "bg-slate-100 text-slate-500"
+          }">${isSelected ? "Dipilih" : "Pilih"}</span>
+        </div>
+        <div class="text-xs font-extrabold text-slate-900">${preset.label}</div>
+        <div class="text-[11px] text-slate-500 mt-1 leading-snug">${preset.desc}</div>
+      </button>
+    `;
+  }).join("");
+}
+
+function populateAdminThemeFormFields() {
+  const badgeInput = document.getElementById("themeNoticeBadgeInput");
+  const textInput = document.getElementById("themeNoticeTextInput");
+  const partChk = document.getElementById("themeEnableParticles");
+  const ornChk = document.getElementById("themeEnableOrnaments");
+  const fwChk = document.getElementById("themeEnableFireworks");
+  const startInput = document.getElementById("themeStartDateInput");
+  const endInput = document.getElementById("themeEndDateInput");
+
+  if (badgeInput) badgeInput.value = adminThemeDraft.notice_badge || "";
+  if (textInput) textInput.value = adminThemeDraft.notice_text || "";
+  if (partChk) partChk.checked = adminThemeDraft.enable_particles !== false;
+  if (ornChk) ornChk.checked = adminThemeDraft.enable_ornaments !== false;
+  if (fwChk) fwChk.checked = adminThemeDraft.enable_fireworks !== false;
+  if (startInput) startInput.value = adminThemeDraft.start_date || "";
+  if (endInput) endInput.value = adminThemeDraft.end_date || "";
+
+  document.querySelectorAll(".admin-theme-intensity-btn").forEach((btn) => {
+    const active = btn.dataset.themeIntensity === adminThemeDraft.intensity;
+    btn.className = `admin-theme-intensity-btn py-2 px-3 rounded-xl border font-bold transition ${
+      active
+        ? "border-[#0077d6] bg-[#0077d6] text-white shadow-sm"
+        : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+    }`;
+  });
+}
+
+function readAdminThemeDraftFromForm() {
+  adminThemeDraft.notice_badge = (document.getElementById("themeNoticeBadgeInput")?.value || "").trim();
+  adminThemeDraft.notice_text = (document.getElementById("themeNoticeTextInput")?.value || "").trim();
+  adminThemeDraft.enable_particles = Boolean(document.getElementById("themeEnableParticles")?.checked);
+  adminThemeDraft.enable_ornaments = Boolean(document.getElementById("themeEnableOrnaments")?.checked);
+  adminThemeDraft.enable_fireworks = Boolean(document.getElementById("themeEnableFireworks")?.checked);
+  adminThemeDraft.start_date = (document.getElementById("themeStartDateInput")?.value || "").trim();
+  adminThemeDraft.end_date = (document.getElementById("themeEndDateInput")?.value || "").trim();
+}
+
+function selectAdminThemeCard(themeId) {
+  const presets = getAdminThemePresets();
+  if (!presets[themeId]) return;
+
+  const prevPreset = presets[adminThemeDraft.theme];
+  const nextPreset = presets[themeId];
+  adminThemeDraft.theme = themeId;
+
+  // Auto-fill default greeting copy when empty or still matching previous preset default
+  const badgeInput = document.getElementById("themeNoticeBadgeInput");
+  const textInput = document.getElementById("themeNoticeTextInput");
+  const curBadge = (badgeInput?.value || "").trim();
+  const curText = (textInput?.value || "").trim();
+
+  if (!curBadge || (prevPreset && curBadge === prevPreset.noticeBadge)) {
+    adminThemeDraft.notice_badge = nextPreset.noticeBadge;
+    if (badgeInput) badgeInput.value = nextPreset.noticeBadge;
+  }
+  if (!curText || (prevPreset && curText === prevPreset.noticeText)) {
+    adminThemeDraft.notice_text = nextPreset.noticeText;
+    if (textInput) textInput.value = nextPreset.noticeText;
+  }
+
+  renderAdminThemeCards();
+  updateAdminThemePreview();
+}
+
+function setAdminThemeIntensity(level) {
+  if (!["low", "medium", "high"].includes(level)) return;
+  adminThemeDraft.intensity = level;
+  populateAdminThemeFormFields();
+  updateAdminThemePreview();
+}
+
+function fillAdminThemeDefaultNotice() {
+  const presets = getAdminThemePresets();
+  const preset = presets[adminThemeDraft.theme] || presets.default;
+  if (!preset) return;
+  adminThemeDraft.notice_badge = preset.noticeBadge;
+  adminThemeDraft.notice_text = preset.noticeText;
+  populateAdminThemeFormFields();
+  updateAdminThemePreview();
+}
+
+function clearAdminThemeSchedule() {
+  adminThemeDraft.start_date = "";
+  adminThemeDraft.end_date = "";
+  const startInput = document.getElementById("themeStartDateInput");
+  const endInput = document.getElementById("themeEndDateInput");
+  if (startInput) startInput.value = "";
+  if (endInput) endInput.value = "";
+  updateAdminThemePreview();
+}
+
+function updateAdminThemePreview() {
+  if (!window.ShinemartSeasonalTheme) return;
+  readAdminThemeDraftFromForm();
+
+  const preset = window.ShinemartSeasonalTheme.PRESETS[adminThemeDraft.theme] || window.ShinemartSeasonalTheme.PRESETS.default;
+
+  const fwRow = document.getElementById("themeFireworksRow");
+  if (fwRow) fwRow.classList.toggle("hidden", !preset.hasFireworks);
+
+  const partLabel = document.getElementById("themeParticlesToggleLabel");
+  if (partLabel) partLabel.textContent = preset.particleLabel || "Efek Partikel Musiman";
+
+  const previewLabel = document.getElementById("adminThemePreviewLabel");
+  if (previewLabel) previewLabel.textContent = preset.label;
+
+  const surface = document.getElementById("adminThemePreviewSurface");
+  if (surface) surface.style.background = preset.surfaceBg;
+
+  const noticeBar = document.getElementById("adminThemePreviewNoticeBar");
+  if (noticeBar) noticeBar.style.background = preset.noticeGradient;
+
+  const badgeEl = document.getElementById("adminThemePreviewBadge");
+  if (badgeEl) badgeEl.textContent = adminThemeDraft.notice_badge || preset.noticeBadge;
+
+  const textEl = document.getElementById("adminThemePreviewText");
+  if (textEl) textEl.textContent = adminThemeDraft.notice_text || preset.noticeText;
+
+  const header = document.getElementById("adminThemePreviewHeader");
+  if (header) {
+    header.style.background = preset.headerBg;
+    header.style.borderColor = preset.headerBorder;
+  }
+
+  const cartEl = document.getElementById("adminThemePreviewCart");
+  if (cartEl) {
+    cartEl.style.color = preset.primary;
+    cartEl.style.borderColor = preset.headerBorder;
+    cartEl.style.background = "#ffffff";
+  }
+
+  const waEl = document.getElementById("adminThemePreviewWa");
+  if (waEl) waEl.style.background = preset.primary;
+
+  const hero = document.getElementById("adminThemePreviewHero");
+  if (hero) hero.style.background = preset.heroGradient;
+
+  const heroTitle = document.getElementById("adminThemePreviewHeroTitle");
+  if (heroTitle) heroTitle.textContent = preset.heroTitle;
+
+  const ornamentsEl = document.getElementById("adminThemePreviewOrnaments");
+  if (ornamentsEl) {
+    if (adminThemeDraft.theme !== "default" && adminThemeDraft.enable_ornaments) {
+      ornamentsEl.innerHTML = window.ShinemartSeasonalTheme.renderOrnamentsMarkup(adminThemeDraft.theme, window.innerWidth < 640);
+    } else {
+      ornamentsEl.innerHTML = "";
+    }
+  }
+
+  const canvasEl = document.getElementById("adminThemePreviewCanvas");
+  if (canvasEl) {
+    if (!adminThemePreviewCtrl) {
+      adminThemePreviewCtrl = window.ShinemartSeasonalTheme.createCanvasController(canvasEl);
+    }
+    adminThemePreviewCtrl.start(adminThemeDraft);
+  }
+}
+
+async function loadWebsiteThemeSettings() {
+  if (!window.ShinemartSeasonalTheme) return;
+  const client = getAdminSupabaseClient();
+  if (!client) return;
+
+  try {
+    const { data, error } = await client
+      .from("store_settings")
+      .select("auto_close_notes")
+      .eq("id", "website_theme")
+      .maybeSingle();
+
+    if (error) throw error;
+    if (data && data.auto_close_notes) {
+      adminThemeDraft = window.ShinemartSeasonalTheme.normalizeConfig(data.auto_close_notes);
+    } else {
+      adminThemeDraft = window.ShinemartSeasonalTheme.normalizeConfig({ theme: "default" });
+    }
+  } catch (err) {
+    console.warn("Gagal memuat konfigurasi tema website:", err);
+  }
+
+  updateAdminThemeSidebarBadge(adminThemeDraft);
+  renderAdminThemeCards();
+  populateAdminThemeFormFields();
+  updateAdminThemePreview();
+}
+
+async function initAdminThemeTab() {
+  renderAdminThemeCards();
+  populateAdminThemeFormFields();
+  await loadWebsiteThemeSettings();
+}
+
+async function saveWebsiteThemeSettings() {
+  if (!window.ShinemartSeasonalTheme) return;
+  const client = getAdminSupabaseClient();
+  if (!client) {
+    showAdminToast("Koneksi Supabase belum terkonfigurasi.", "error");
+    return;
+  }
+
+  readAdminThemeDraftFromForm();
+  const payloadCfg = window.ShinemartSeasonalTheme.normalizeConfig(adminThemeDraft);
+
+  if (payloadCfg.start_date && payloadCfg.end_date && payloadCfg.end_date < payloadCfg.start_date) {
+    showAdminToast("Tanggal berakhir tidak boleh lebih awal dari tanggal mulai.", "error");
+    return;
+  }
+
+  const btn = document.getElementById("btnSaveWebsiteTheme");
+  const origHtml = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> <span>Menyimpan...</span>`;
+  }
+
+  try {
+    const { error } = await client
+      .from("store_settings")
+      .upsert({
+        id: "website_theme",
+        is_store_open: true,
+        auto_close_notes: JSON.stringify(payloadCfg),
+        updated_at: new Date().toISOString()
+      }, { onConflict: "id" });
+
+    if (error) throw error;
+
+    try {
+      localStorage.setItem(window.ShinemartSeasonalTheme.CACHE_KEY, JSON.stringify(payloadCfg));
+    } catch (_) {}
+
+    updateAdminThemeSidebarBadge(payloadCfg);
+    const preset = window.ShinemartSeasonalTheme.PRESETS[payloadCfg.theme] || window.ShinemartSeasonalTheme.PRESETS.default;
+    showAdminToast(`Tema "${preset.label}" berhasil diterapkan ke website!`, "success");
+  } catch (err) {
+    console.error("Gagal menyimpan tema website:", err);
+    showAdminToast(`Gagal menyimpan tema: ${err.message}`, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
+async function resetWebsiteThemeToDefault() {
+  if (!window.ShinemartSeasonalTheme) return;
+  const def = window.ShinemartSeasonalTheme.PRESETS.default;
+  adminThemeDraft = window.ShinemartSeasonalTheme.normalizeConfig({
+    theme: "default",
+    intensity: "medium",
+    enable_particles: true,
+    enable_ornaments: true,
+    enable_fireworks: true,
+    notice_badge: def.noticeBadge,
+    notice_text: def.noticeText,
+    start_date: "",
+    end_date: ""
+  });
+  renderAdminThemeCards();
+  populateAdminThemeFormFields();
+  updateAdminThemePreview();
+  await saveWebsiteThemeSettings();
+}
+
+window.initAdminThemeTab = initAdminThemeTab;
+window.selectAdminThemeCard = selectAdminThemeCard;
+window.setAdminThemeIntensity = setAdminThemeIntensity;
+window.fillAdminThemeDefaultNotice = fillAdminThemeDefaultNotice;
+window.clearAdminThemeSchedule = clearAdminThemeSchedule;
+window.updateAdminThemePreview = updateAdminThemePreview;
+window.saveWebsiteThemeSettings = saveWebsiteThemeSettings;
+window.resetWebsiteThemeToDefault = resetWebsiteThemeToDefault;
+window.syncAdminThemeBadgeOnly = syncAdminThemeBadgeOnly;
+
 
 
 
