@@ -59,7 +59,7 @@
 
   <!-- Custom Styles System -->
   <link rel="stylesheet" href="css/styles.css?v=2.6">
-  <link rel="stylesheet" href="css/flyer-print.css?v=2.3">
+  <link rel="stylesheet" href="css/flyer-print.css?v=2.4">
 </head>
 
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-[#38b6ff] selection:text-white">
@@ -1709,24 +1709,47 @@
                 <i class="fas fa-wand-magic-sparkles text-[#e043a5]"></i>
                 <span>2. Background AI &amp; Header Hybrid</span>
               </div>
-              <span class="text-[9.5px] font-black text-[#e043a5] bg-pink-50 border border-pink-200 px-2 py-0.5 rounded-full">Gemini AI</span>
+              <span class="text-[9.5px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">Gratis &amp; AI</span>
             </div>
 
-            <!-- Panel Generate Background AI via Supabase Edge Function -->
-            <div class="p-3 rounded-2xl bg-gradient-to-br from-pink-50/80 via-white to-sky-50/80 border border-pink-200/80 space-y-2.5">
+            <!-- Panel Generate Background (Grafis Instan Gratis / AI Gratis / Gemini AI) -->
+            <div class="p-3 rounded-2xl bg-gradient-to-br from-pink-50/80 via-white to-sky-50/80 border border-pink-200/80 space-y-2.5 overflow-hidden">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-extrabold text-slate-800 text-[11px] flex items-center gap-1.5">
                   <i class="fas fa-sparkles text-[#e043a5]"></i>
-                  <span>Generate Background AI (Gemini)</span>
+                  <span>Generate Background Otomatis</span>
                 </span>
                 <button type="button" onclick="openFlyerAiEdgeGuideModal()"
                   class="text-[10px] font-extrabold text-[#0077d6] hover:underline whitespace-nowrap">
-                  Panduan Deploy
+                  Panduan Gemini
                 </button>
               </div>
 
+              <!-- Pilihan Engine Generator -->
               <div>
-                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Tema Visual Background AI:</label>
+                <label class="block text-[10px] font-bold text-slate-600 mb-1">Pilih Mode Generator:</label>
+                <div class="grid grid-cols-3 gap-1">
+                  <button type="button" data-flyer-bg-engine="instant_graphic" onclick="setFlyerBgEngine('instant_graphic')"
+                    class="p-1.5 rounded-xl border-2 border-emerald-500 bg-emerald-50 text-emerald-700 font-extrabold text-[9.5px] text-center transition leading-tight shadow-sm">
+                    <div class="flex items-center justify-center gap-1"><i class="fas fa-bolt"></i><span>Grafis Instan</span></div>
+                    <div class="text-[8.5px] opacity-80 font-bold mt-0.5">Gratis • 0 Detik</div>
+                  </button>
+                  <button type="button" data-flyer-bg-engine="pollinations_free" onclick="setFlyerBgEngine('pollinations_free')"
+                    class="p-1.5 rounded-xl border border-slate-200 bg-white hover:border-sky-300 text-slate-600 font-bold text-[9.5px] text-center transition leading-tight">
+                    <div class="flex items-center justify-center gap-1"><i class="fas fa-magic"></i><span>AI Gratis</span></div>
+                    <div class="text-[8.5px] opacity-75 font-semibold mt-0.5">Tanpa Billing</div>
+                  </button>
+                  <button type="button" data-flyer-bg-engine="gemini_edge" onclick="setFlyerBgEngine('gemini_edge')"
+                    class="p-1.5 rounded-xl border border-slate-200 bg-white hover:border-pink-300 text-slate-600 font-bold text-[9.5px] text-center transition leading-tight">
+                    <div class="flex items-center justify-center gap-1"><i class="fas fa-gem"></i><span>Gemini AI</span></div>
+                    <div class="text-[8.5px] opacity-75 font-semibold mt-0.5">Edge Function</div>
+                  </button>
+                </div>
+                <input type="hidden" id="flyerBgEngineSelect" value="instant_graphic">
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Tema Visual Background:</label>
                 <select id="flyerAiThemeSelect" onchange="handleFlyerControlChange()"
                   class="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 text-[11px] outline-none focus:border-[#ff66c4]">
                   <option value="shinemart_signature">Shinemart Ceria (Biru Sky &amp; Hot Pink)</option>
@@ -1743,21 +1766,21 @@
               <div>
                 <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Detail Tambahan (Opsional):</label>
                 <input type="text" id="flyerAiPromptInput" oninput="handleFlyerControlChange()"
-                  placeholder="Contoh: balon ulang tahun, kilau emas, es batu segar..."
+                  placeholder="Contoh: promo akhir tahun, balon ultah, kilau emas..."
                   class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-[11px] font-medium text-slate-700 outline-none focus:border-[#ff66c4]">
               </div>
 
               <button type="button" id="btnGenerateFlyerAiBg" onclick="generateFlyerAiBackground()"
                 class="w-full py-2.5 px-3 bg-gradient-to-r from-[#ff66c4] via-[#e043a5] to-[#0077d6] hover:opacity-95 text-white font-extrabold rounded-xl text-[11px] shadow-md shadow-pink-400/20 transition flex items-center justify-center gap-2">
                 <i class="fas fa-wand-magic-sparkles"></i>
-                <span>Generate Background AI (Sesuai Kanvas)</span>
+                <span id="flyerGenerateBgBtnText">Generate Background Gratis (Variasi Baru)</span>
               </button>
 
               <p class="text-[10px] text-slate-500 leading-snug">
-                AI otomatis membuat <strong>background bebas teks</strong> sesuai rasio kanvas aktif. Tagline &amp; logo Shinemart dirender tajam di atasnya (bisa diedit tanpa generate ulang).
+                Otomatis membuat <strong>background bebas teks</strong> sesuai rasio kanvas aktif. Tagline &amp; logo Shinemart dirender tajam di atasnya (bisa diedit tanpa generate ulang).
               </p>
 
-              <div id="flyerAiStatusBox" class="hidden p-2.5 rounded-xl border text-[10.5px] leading-relaxed"></div>
+              <div id="flyerAiStatusBox" class="hidden sm-flyer-ai-status p-2.5 rounded-xl border text-[10.5px] leading-relaxed break-words overflow-hidden [overflow-wrap:anywhere]"></div>
             </div>
 
             <!-- Upload Manual atau Reset Default -->
@@ -3948,7 +3971,7 @@ npx supabase functions deploy generate-flyer-bg --no-verify-jwt</pre>
   <!-- Script Khusus Admin -->
   <script src="js/admin.js?v=6.0-seasonal-theme"></script>
   <script src="js/admin-orders.js"></script>
-  <script src="js/admin-flyer.js?v=2.3"></script>
+  <script src="js/admin-flyer.js?v=2.4"></script>
 
   <!-- Sidebar & Tab Switcher Controller -->
   <script>

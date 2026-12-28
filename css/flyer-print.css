@@ -513,6 +513,21 @@
   font-size: calc(26px * var(--flyer-header-scale, 1));
 }
 
+/* AI Status Box Word Wrapping Guard */
+.sm-flyer-ai-status,
+#flyerAiStatusBox {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.sm-flyer-ai-status code,
+#flyerAiStatusBox code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
 /* IG Post 1:1 & IG Reels 9:16 Hybrid Header Optical Sizing */
 .sm-flyer-a4.canvas-ig_post_11:not(.is-header-left) .sm-flyer-hybrid-tagline {
   font-size: calc(37px * var(--flyer-header-scale, 1));

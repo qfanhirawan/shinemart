@@ -202,6 +202,7 @@ Deno.serve(async (req: Request) => {
   ].filter((m, idx, arr): m is string => Boolean(m) && arr.indexOf(m) === idx);
 
   let lastErrorMessage = "Gemini API tidak mengembalikan gambar.";
+  let sawFreeTierLimitZero = false;
 
   for (const model of candidateModels) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`;
@@ -249,6 +250,12 @@ Deno.serve(async (req: Request) => {
           (typeof errObj?.message === "string" && errObj.message) ||
           attempt.text.slice(0, 260) ||
           `HTTP ${attempt.res.status}`;
+        if (
+          attempt.res.status === 429 &&
+          /limit:\s*0|free_tier|free tier/i.test(apiMsg)
+        ) {
+          sawFreeTierLimitZero = true;
+        }
         lastErrorMessage = `[${model}] ${apiMsg}`;
         continue;
       }
@@ -267,6 +274,17 @@ Deno.serve(async (req: Request) => {
     } catch (err) {
       lastErrorMessage = `[${model}] ${err instanceof Error ? err.message : String(err)}`;
     }
+  }
+
+  if (sawFreeTierLimitZero) {
+    return jsonResponse(
+      {
+        error:
+          "Kuota gratis Gemini Image API adalah 0 (limit: 0). Aktifkan Billing (Tier 1) di Google AI Studio, atau gunakan mode Grafis Instan / AI Gratis.",
+        code: "GEMINI_QUOTA_FREE_TIER",
+      },
+      429,
+    );
   }
 
   return jsonResponse({ error: lastErrorMessage, code: "GEMINI_API_ERROR" }, 502);

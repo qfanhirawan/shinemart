@@ -591,6 +591,41 @@ const FLYER_HEADER_STYLES = {
   festive_gold: "header-style-festive_gold"
 };
 
+const FLYER_BG_ENGINES = {
+  instant_graphic: {
+    btnLabel: "Generate Background Gratis (Variasi Baru)",
+    label: "Grafis Instan (Gratis)"
+  },
+  pollinations_free: {
+    btnLabel: "Generate AI Gambar Gratis (Sesuai Kanvas)",
+    label: "AI Gratis (Pollinations)"
+  },
+  gemini_edge: {
+    btnLabel: "Generate Gemini AI (Sesuai Kanvas)",
+    label: "Gemini AI (Edge Function)"
+  }
+};
+
+const FLYER_POLLINATIONS_SIZES = {
+  a4_portrait:  { w: 768,  h: 1024 },
+  a4_landscape: { w: 1024, h: 768 },
+  tv_169:       { w: 1024, h: 576 },
+  banner_31:    { w: 1280, h: 448 },
+  ig_post_11:   { w: 1024, h: 1024 },
+  ig_reels_916: { w: 576,  h: 1024 }
+};
+
+const FLYER_THEME_LABELS = {
+  shinemart_signature: "Shinemart Ceria",
+  flash_sale:          "Flash Sale / Gajian Heboh",
+  frozen_fresh:        "Frozen Food & Es Segar",
+  sembako_hemat:       "Sembako & Dapur Hemat",
+  ramadhan_lebaran:    "Ramadhan & Idul Fitri",
+  natal_tahunbaru:     "Natal & Tahun Baru",
+  kemerdekaan_ri:      "Semarak Kemerdekaan",
+  pastel_cute:         "Pop Pastel Ceria"
+};
+
 const FLYER_AI_ASPECT_RATIOS = {
   a4_portrait:  "3:4",
   a4_landscape: "4:3",
@@ -620,6 +655,7 @@ const DEFAULT_FLYER_CONFIG = {
   headerPeriod: "SPESIAL MINGGU INI",
   headerSubtitle: "Minimarket & Frozen Food Lengkap • Hemat Tiap Hari",
   headerStyle: "sticker_pop",
+  bgEngine: "instant_graphic",
   aiTheme: "shinemart_signature",
   aiExtraPrompt: "",
   showGuide: false,
@@ -1069,6 +1105,7 @@ function syncFlyerControlInputs() {
   setVal("flyerHeaderPeriodInput", flyerConfig.headerPeriod ?? DEFAULT_FLYER_CONFIG.headerPeriod);
   setVal("flyerHeaderSubtitleInput", flyerConfig.headerSubtitle ?? DEFAULT_FLYER_CONFIG.headerSubtitle);
   setVal("flyerHeaderStyleSelect", flyerConfig.headerStyle || "sticker_pop");
+  setVal("flyerBgEngineSelect", flyerConfig.bgEngine || "instant_graphic");
   setVal("flyerAiThemeSelect", flyerConfig.aiTheme || "shinemart_signature");
   setVal("flyerAiPromptInput", flyerConfig.aiExtraPrompt || "");
 
@@ -1087,11 +1124,42 @@ function syncFlyerControlInputs() {
 
   updateFlyerCanvasAndHeaderButtonsActive();
   updateFlyerHeaderStyleButtonsActive();
+  updateFlyerBgEngineButtonsActive();
   updateFlyerLayoutButtonsActive();
   updateFlyerLabelButtonsActive();
   updateFlyerBadgeButtonsActive();
   updateFlyerFontButtonsActive();
   syncFlyerSizeLabels();
+}
+
+function updateFlyerBgEngineButtonsActive() {
+  const activeEngine = FLYER_BG_ENGINES[flyerConfig.bgEngine] ? flyerConfig.bgEngine : "instant_graphic";
+  const colorMap = {
+    instant_graphic: "border-2 border-emerald-500 bg-emerald-50 text-emerald-700 font-extrabold shadow-sm",
+    pollinations_free: "border-2 border-[#0077d6] bg-sky-50 text-[#0077d6] font-extrabold shadow-sm",
+    gemini_edge: "border-2 border-[#e043a5] bg-pink-50 text-[#e043a5] font-extrabold shadow-sm"
+  };
+  document.querySelectorAll("[data-flyer-bg-engine]").forEach((btn) => {
+    const key = btn.getAttribute("data-flyer-bg-engine");
+    const active = key === activeEngine;
+    btn.className = active
+      ? `p-1.5 rounded-xl text-[9.5px] text-center transition leading-tight ${colorMap[key] || colorMap.instant_graphic}`
+      : "p-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[9.5px] text-center transition leading-tight";
+  });
+  const btnTxt = document.getElementById("flyerGenerateBgBtnText");
+  if (btnTxt) {
+    btnTxt.textContent = FLYER_BG_ENGINES[activeEngine].btnLabel;
+  }
+}
+
+function setFlyerBgEngine(engineKey) {
+  if (!Object.prototype.hasOwnProperty.call(FLYER_BG_ENGINES, engineKey)) return;
+  flyerConfig.bgEngine = engineKey;
+  const select = document.getElementById("flyerBgEngineSelect");
+  if (select) select.value = engineKey;
+  updateFlyerBgEngineButtonsActive();
+  setFlyerAiStatus("", "");
+  saveFlyerConfigState();
 }
 
 function updateFlyerHeaderStyleButtonsActive() {
@@ -1477,6 +1545,7 @@ function handleFlyerControlChange() {
   flyerConfig.headerPeriod = getVal("flyerHeaderPeriodInput", DEFAULT_FLYER_CONFIG.headerPeriod);
   flyerConfig.headerSubtitle = getVal("flyerHeaderSubtitleInput", DEFAULT_FLYER_CONFIG.headerSubtitle);
   flyerConfig.headerStyle = getVal("flyerHeaderStyleSelect", flyerConfig.headerStyle || "sticker_pop");
+  flyerConfig.bgEngine = getVal("flyerBgEngineSelect", flyerConfig.bgEngine || "instant_graphic");
   flyerConfig.aiTheme = getVal("flyerAiThemeSelect", flyerConfig.aiTheme || "shinemart_signature");
   flyerConfig.aiExtraPrompt = getVal("flyerAiPromptInput", flyerConfig.aiExtraPrompt || "");
 
@@ -1495,6 +1564,7 @@ function handleFlyerControlChange() {
 
   updateFlyerCanvasAndHeaderButtonsActive();
   updateFlyerHeaderStyleButtonsActive();
+  updateFlyerBgEngineButtonsActive();
   updateFlyerLayoutButtonsActive();
   updateFlyerLabelButtonsActive();
   updateFlyerBadgeButtonsActive();
@@ -2580,8 +2650,10 @@ function escapeFlyerHtml(str) {
 }
 
 /* ==========================================================================
-   GEMINI AI BACKGROUND GENERATOR (VIA SUPABASE EDGE FUNCTION)
+   FREE INSTANT GRAPHIC + FREE AI (POLLINATIONS) + GEMINI AI EDGE FUNCTION
    ========================================================================== */
+let flyerInstantVariantSeed = 0;
+
 function setFlyerAiStatus(type, htmlContent) {
   const box = document.getElementById("flyerAiStatusBox");
   if (!box) return;
@@ -2596,7 +2668,7 @@ function setFlyerAiStatus(type, htmlContent) {
     warning: "bg-amber-50 border-amber-300 text-amber-900",
     error:   "bg-rose-50 border-rose-200 text-rose-800"
   };
-  box.className = `p-2.5 rounded-xl border text-[10.5px] leading-relaxed ${styles[type] || styles.info}`;
+  box.className = `sm-flyer-ai-status p-2.5 rounded-xl border text-[10.5px] leading-relaxed break-words overflow-hidden [overflow-wrap:anywhere] ${styles[type] || styles.info}`;
   box.innerHTML = htmlContent;
   box.classList.remove("hidden");
 }
@@ -2618,7 +2690,7 @@ function fitAndCompressFlyerBgDataUrl(rawDataUrl, targetWidth, targetHeight) {
         canvas.height = outH;
         const ctx = canvas.getContext("2d");
 
-        // Center-cover crop so AI background never stretches
+        // Center-cover crop so background never stretches
         const coverScale = Math.max(outW / nw, outH / nh);
         const drawW = nw * coverScale;
         const drawH = nh * coverScale;
@@ -2631,12 +2703,473 @@ function fitAndCompressFlyerBgDataUrl(rawDataUrl, targetWidth, targetHeight) {
         reject(err);
       }
     };
-    img.onerror = () => reject(new Error("Gagal memproses gambar hasil Gemini AI."));
+    img.onerror = () => reject(new Error("Gagal memproses gambar background."));
     img.src = rawDataUrl;
   });
 }
 
+function saveGeneratedFlyerBgAndRefresh(dataUrl) {
+  flyerCustomBgDataUrl = dataUrl;
+  try {
+    localStorage.setItem(FLYER_STORAGE_BG_KEY, dataUrl);
+  } catch (storageErr) {
+    console.warn("Background terlalu besar untuk localStorage:", storageErr);
+  }
+  if (flyerConfig.showHeaderOverlay === false) {
+    flyerConfig.showHeaderOverlay = true;
+    const overlayCb = document.getElementById("flyerToggleHeaderOverlay");
+    if (overlayCb) overlayCb.checked = true;
+  }
+  saveFlyerConfigState();
+  applyFlyerVisualSettings();
+}
+
+function createFlyerSeededRng(seed) {
+  let s = (Math.floor(seed) >>> 0) || 1;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function detectFlyerKeywords(text) {
+  const lower = String(text || "").toLowerCase();
+  const motifs = [];
+  if (/akhir tahun|tahun baru|new year|kembang api|firework|2026|2027|countdown/.test(lower)) motifs.push("fireworks");
+  if (/ulang tahun|ultah|anniversary|grand opening|pesta|party|balon/.test(lower)) motifs.push("balloons");
+  if (/frozen|es |es krim|ice|dingin|beku|salju|snow|chilled/.test(lower)) motifs.push("snowflakes");
+  if (/ramadhan|ramadan|lebaran|idul fitri|puasa|sahur|ketupat|berkah|mudik/.test(lower)) motifs.push("ramadhan");
+  if (/flash|gajian|payday|diskon|heboh|cuci gudang|murah|hemat/.test(lower)) motifs.push("flash");
+  if (/merdeka|17 agustus|kemerdekaan|agustusan|dirgahayu/.test(lower)) motifs.push("merdeka");
+  return motifs;
+}
+
+const FLYER_INSTANT_PALETTES = {
+  shinemart_signature: [
+    { stops: ["#0052a3", "#0088ee", "#0069c2"], glow1: "#ff66c4", glow2: "#38b6ff", accent: "#ffe600", ray: "#ffffff", wave: "#ff66c4", wave2: "#38b6ff", pattern: "dots" },
+    { stops: ["#003f8a", "#0077d6", "#00a2ff"], glow1: "#ff4fa3", glow2: "#fde047", accent: "#ffffff", ray: "#e0f2fe", wave: "#38b6ff", wave2: "#ff66c4", pattern: "diag" },
+    { stops: ["#0c4a6e", "#0284c7", "#be185d"], glow1: "#38b6ff", glow2: "#ff66c4", accent: "#ffe600", ray: "#ffffff", wave: "#ffe600", wave2: "#ff66c4", pattern: "stars" }
+  ],
+  flash_sale: [
+    { stops: ["#7f1d1d", "#dc2626", "#991b1b"], glow1: "#facc15", glow2: "#fb923c", accent: "#fef08a", ray: "#fde047", wave: "#f59e0b", wave2: "#fef08a", pattern: "diag" },
+    { stops: ["#991b1b", "#ef4444", "#c2410c"], glow1: "#fde047", glow2: "#ffedd5", accent: "#ffe600", ray: "#ffffff", wave: "#dc2626", wave2: "#facc15", pattern: "stars" },
+    { stops: ["#450a0a", "#b91c1c", "#ea580c"], glow1: "#fbbf24", glow2: "#ff66c4", accent: "#fef08a", ray: "#fde047", wave: "#fbbf24", wave2: "#ef4444", pattern: "dots" }
+  ],
+  frozen_fresh: [
+    { stops: ["#0c4a6e", "#0284c7", "#0891b2"], glow1: "#67e8f9", glow2: "#2dd4bf", accent: "#ffffff", ray: "#e0f2fe", wave: "#22d3ee", wave2: "#bae6fd", pattern: "snow" },
+    { stops: ["#164e63", "#0e7490", "#0284c7"], glow1: "#a5f3fc", glow2: "#38bdf8", accent: "#e0f2fe", ray: "#ffffff", wave: "#67e8f9", wave2: "#2dd4bf", pattern: "dots" },
+    { stops: ["#1e3a8a", "#0284c7", "#0d9488"], glow1: "#5eead4", glow2: "#7dd3fc", accent: "#ffffff", ray: "#cffafe", wave: "#38bdf8", wave2: "#99f6e4", pattern: "snow" }
+  ],
+  sembako_hemat: [
+    { stops: ["#065f46", "#059669", "#0284c7"], glow1: "#fde047", glow2: "#34d399", accent: "#fef08a", ray: "#d1fae5", wave: "#fbbf24", wave2: "#38b6ff", pattern: "dots" },
+    { stops: ["#b45309", "#f59e0b", "#059669"], glow1: "#fef08a", glow2: "#6ee7b7", accent: "#ffffff", ray: "#fef3c7", wave: "#10b981", wave2: "#fde047", pattern: "diag" },
+    { stops: ["#0f766e", "#0ea5e9", "#047857"], glow1: "#facc15", glow2: "#67e8f9", accent: "#fef08a", ray: "#ecfdf5", wave: "#34d399", wave2: "#facc15", pattern: "dots" }
+  ],
+  ramadhan_lebaran: [
+    { stops: ["#022c22", "#065f46", "#047857"], glow1: "#f59e0b", glow2: "#fde047", accent: "#fde047", ray: "#fcd34d", wave: "#d97706", wave2: "#fbbf24", pattern: "stars" },
+    { stops: ["#064e3b", "#047857", "#0f766e"], glow1: "#fbbf24", glow2: "#fef08a", accent: "#fef08a", ray: "#fde68a", wave: "#f59e0b", wave2: "#34d399", pattern: "lattice" },
+    { stops: ["#052e16", "#15803d", "#065f46"], glow1: "#fcd34d", glow2: "#a7f3d0", accent: "#fef08a", ray: "#fef3c7", wave: "#eab308", wave2: "#10b981", pattern: "stars" }
+  ],
+  natal_tahunbaru: [
+    { stops: ["#1e1b4b", "#312e81", "#7f1d1d"], glow1: "#facc15", glow2: "#ff66c4", accent: "#fde047", ray: "#fef08a", wave: "#f59e0b", wave2: "#ef4444", pattern: "stars" },
+    { stops: ["#7f1d1d", "#991b1b", "#14532d"], glow1: "#fde047", glow2: "#fb923c", accent: "#fef08a", ray: "#fef3c7", wave: "#facc15", wave2: "#22c55e", pattern: "snow" },
+    { stops: ["#0f172a", "#1e3a8a", "#6b21a8"], glow1: "#fde047", glow2: "#38bdf8", accent: "#fef08a", ray: "#fef08a", wave: "#f59e0b", wave2: "#ec4899", pattern: "stars" }
+  ],
+  kemerdekaan_ri: [
+    { stops: ["#7f1d1d", "#dc2626", "#991b1b"], glow1: "#ffffff", glow2: "#fde047", accent: "#fef08a", ray: "#ffffff", wave: "#ffffff", wave2: "#f87171", pattern: "diag" },
+    { stops: ["#991b1b", "#b91c1c", "#dc2626"], glow1: "#fef08a", glow2: "#ffffff", accent: "#ffe600", ray: "#fee2e2", wave: "#ffffff", wave2: "#fde047", pattern: "stars" },
+    { stops: ["#881337", "#e11d48", "#b91c1c"], glow1: "#ffffff", glow2: "#fcd34d", accent: "#ffffff", ray: "#ffffff", wave: "#fef2f2", wave2: "#fbbf24", pattern: "diag" }
+  ],
+  pastel_cute: [
+    { stops: ["#0ea5e9", "#f472b6", "#fbbf24"], glow1: "#fdf2f8", glow2: "#bae6fd", accent: "#fef08a", ray: "#ffffff", wave: "#a7f3d0", wave2: "#fde68a", pattern: "dots" },
+    { stops: ["#ec4899", "#a855f7", "#38bdf8"], glow1: "#fef08a", glow2: "#e0f2fe", accent: "#ffffff", ray: "#fdf4ff", wave: "#38bdf8", wave2: "#fbcfe8", pattern: "stars" },
+    { stops: ["#14b8a6", "#38bdf8", "#f472b6"], glow1: "#fef08a", glow2: "#fbcfe8", accent: "#fef08a", ray: "#ffffff", wave: "#f9a8d4", wave2: "#99f6e4", pattern: "dots" }
+  ]
+};
+
+function renderSvgFirework(cx, cy, r, color, strokeW) {
+  const rays = [];
+  for (let i = 0; i < 14; i++) {
+    const a = (Math.PI * 2 * i) / 14;
+    const inner = r * (i % 2 === 0 ? 0.25 : 0.38);
+    const outer = r * (i % 2 === 0 ? 1 : 0.72);
+    const x1 = (cx + Math.cos(a) * inner).toFixed(1);
+    const y1 = (cy + Math.sin(a) * inner).toFixed(1);
+    const x2 = (cx + Math.cos(a) * outer).toFixed(1);
+    const y2 = (cy + Math.sin(a) * outer).toFixed(1);
+    rays.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${strokeW}" stroke-linecap="round"/>`);
+    rays.push(`<circle cx="${x2}" cy="${y2}" r="${(strokeW * 1.15).toFixed(1)}" fill="#ffffff" fill-opacity="0.9"/>`);
+  }
+  return `<g opacity="0.88">${rays.join("")}<circle cx="${cx}" cy="${cy}" r="${(r * 0.14).toFixed(1)}" fill="#ffffff"/></g>`;
+}
+
+function renderSvgSnowflake(cx, cy, r, color, opacity = 0.65) {
+  const arms = [];
+  for (let i = 0; i < 6; i++) {
+    const deg = i * 60;
+    arms.push(`<g transform="rotate(${deg} ${cx} ${cy})">
+      <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${(cy - r).toFixed(1)}" stroke="${color}" stroke-width="${Math.max(1.8, r * 0.09).toFixed(1)}" stroke-linecap="round"/>
+      <line x1="${cx}" y1="${(cy - r * 0.62).toFixed(1)}" x2="${(cx - r * 0.26).toFixed(1)}" y2="${(cy - r * 0.82).toFixed(1)}" stroke="${color}" stroke-width="${Math.max(1.4, r * 0.07).toFixed(1)}" stroke-linecap="round"/>
+      <line x1="${cx}" y1="${(cy - r * 0.62).toFixed(1)}" x2="${(cx + r * 0.26).toFixed(1)}" y2="${(cy - r * 0.82).toFixed(1)}" stroke="${color}" stroke-width="${Math.max(1.4, r * 0.07).toFixed(1)}" stroke-linecap="round"/>
+    </g>`);
+  }
+  return `<g opacity="${opacity}">${arms.join("")}</g>`;
+}
+
+function renderSvgBalloon(cx, cy, r, color) {
+  const rx = (r * 0.84).toFixed(1);
+  const ry = r.toFixed(1);
+  return `<g opacity="0.85">
+    <path d="M ${cx} ${(cy + r).toFixed(1)} Q ${(cx + r * 0.3).toFixed(1)} ${(cy + r * 1.9).toFixed(1)} ${(cx - r * 0.15).toFixed(1)} ${(cy + r * 2.7).toFixed(1)}" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-opacity="0.7"/>
+    <ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${color}"/>
+    <ellipse cx="${(cx - r * 0.26).toFixed(1)}" cy="${(cy - r * 0.32).toFixed(1)}" rx="${(r * 0.2).toFixed(1)}" ry="${(r * 0.36).toFixed(1)}" fill="#ffffff" fill-opacity="0.38" transform="rotate(-22 ${(cx - r * 0.26).toFixed(1)} ${(cy - r * 0.32).toFixed(1)})"/>
+    <polygon points="${cx - 4},${(cy + r - 1).toFixed(1)} ${cx + 4},${(cy + r - 1).toFixed(1)} ${cx},${(cy + r + 6).toFixed(1)}" fill="${color}"/>
+  </g>`;
+}
+
+function renderSvgLantern(cx, topY, scale, color) {
+  const s = scale;
+  return `<g transform="translate(${cx}, ${topY}) scale(${s})" opacity="0.86">
+    <line x1="0" y1="0" x2="0" y2="34" stroke="${color}" stroke-width="2.4"/>
+    <path d="M -12 42 Q 0 28 12 42 Z" fill="${color}"/>
+    <rect x="-15" y="42" width="30" height="34" rx="8" fill="${color}" fill-opacity="0.92"/>
+    <rect x="-9" y="48" width="18" height="22" rx="4" fill="#fef9c3" fill-opacity="0.92"/>
+    <path d="M -11 76 L 11 76 L 0 92 Z" fill="${color}"/>
+  </g>`;
+}
+
+function renderSvgFourPointStar(cx, cy, r, color, opacity = 0.85) {
+  const inner = (r * 0.26).toFixed(1);
+  return `<path d="M ${cx} ${cy - r} Q ${cx} ${cy} ${cx + r} ${cy} Q ${cx} ${cy} ${cx} ${cy + r} Q ${cx} ${cy} ${cx - r} ${cy} Q ${cx} ${cy} ${cx} ${cy - r} Z" fill="${color}" opacity="${opacity}" data-r="${inner}"/>`;
+}
+
+function buildInstantFlyerBgSvg(opts = {}) {
+  const w = Math.max(320, Number(opts.width) || 794);
+  const h = Math.max(320, Number(opts.height) || 1123);
+  const isLeft = opts.headerPos === "left";
+  const headerSize = Number(opts.headerSize) || (isLeft ? 236 : 146);
+  const themeKey = FLYER_INSTANT_PALETTES[opts.theme] ? opts.theme : "shinemart_signature";
+  const variantIdx = Math.abs(Math.floor(Number(opts.variant) || 0)) % 3;
+  const keywordText = String(opts.keywordText || "");
+  const motifs = detectFlyerKeywords(keywordText);
+
+  // If user stays on default Shinemart theme but types festive "akhir tahun", auto-upgrade vibe nicely
+  let effectivePalette = FLYER_INSTANT_PALETTES[themeKey][variantIdx];
+  if (themeKey === "shinemart_signature" && motifs.includes("fireworks")) {
+    effectivePalette = FLYER_INSTANT_PALETTES.natal_tahunbaru[variantIdx];
+  } else if (themeKey === "shinemart_signature" && motifs.includes("ramadhan")) {
+    effectivePalette = FLYER_INSTANT_PALETTES.ramadhan_lebaran[variantIdx];
+  } else if (themeKey === "shinemart_signature" && motifs.includes("merdeka")) {
+    effectivePalette = FLYER_INSTANT_PALETTES.kemerdekaan_ri[variantIdx];
+  }
+
+  const p = effectivePalette;
+  const rng = createFlyerSeededRng(1337 + variantIdx * 7919 + themeKey.length * 313 + Math.round(w * 3 + h));
+  const minDim = Math.min(w, h);
+  const cxRay = isLeft ? Math.round(headerSize * 0.52) : Math.round(w * 0.5);
+  const cyRay = isLeft ? Math.round(h * 0.48) : Math.round(headerSize * 0.55);
+
+  // Layer 1: Sunburst rays originating near header center
+  const rayCount = 12 + variantIdx * 2;
+  const rayRadius = Math.hypot(w, h) * 1.15;
+  const raysSvg = [];
+  for (let i = 0; i < rayCount; i++) {
+    const a1 = (Math.PI * 2 * i) / rayCount + variantIdx * 0.11;
+    const a2 = a1 + (Math.PI * 2) / (rayCount * 2.15);
+    const x1 = (cxRay + Math.cos(a1) * rayRadius).toFixed(1);
+    const y1 = (cyRay + Math.sin(a1) * rayRadius).toFixed(1);
+    const x2 = (cxRay + Math.cos(a2) * rayRadius).toFixed(1);
+    const y2 = (cyRay + Math.sin(a2) * rayRadius).toFixed(1);
+    raysSvg.push(`<polygon points="${cxRay},${cyRay} ${x1},${y1} ${x2},${y2}" fill="${p.ray}" fill-opacity="${i % 2 === 0 ? "0.10" : "0.05"}"/>`);
+  }
+
+  // Layer 2: Soft mesh glow orbs
+  const orbsSvg = [
+    `<circle cx="${Math.round(w * (0.12 + rng() * 0.12))}" cy="${Math.round(h * 0.12)}" r="${Math.round(minDim * 0.36)}" fill="url(#smGlow1)"/>`,
+    `<circle cx="${Math.round(w * (0.78 + rng() * 0.14))}" cy="${Math.round(h * 0.16)}" r="${Math.round(minDim * 0.34)}" fill="url(#smGlow2)"/>`,
+    `<circle cx="${Math.round(w * 0.15)}" cy="${Math.round(h * 0.88)}" r="${Math.round(minDim * 0.32)}" fill="url(#smGlow2)" opacity="0.72"/>`,
+    `<circle cx="${Math.round(w * 0.88)}" cy="${Math.round(h * 0.90)}" r="${Math.round(minDim * 0.38)}" fill="url(#smGlow1)" opacity="0.76"/>`
+  ].join("");
+
+  // Layer 3: Subtle geometric pattern texture
+  let patternDef = "";
+  if (p.pattern === "diag") {
+    patternDef = `<pattern id="smTex" width="44" height="44" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)">
+      <rect width="12" height="44" fill="#ffffff" fill-opacity="0.06"/>
+    </pattern>`;
+  } else if (p.pattern === "snow" || p.pattern === "stars") {
+    patternDef = `<pattern id="smTex" width="64" height="64" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="18" r="2" fill="#ffffff" fill-opacity="0.16"/>
+      <circle cx="48" cy="12" r="1.4" fill="${p.accent}" fill-opacity="0.22"/>
+      <circle cx="34" cy="48" r="1.8" fill="#ffffff" fill-opacity="0.13"/>
+    </pattern>`;
+  } else if (p.pattern === "lattice") {
+    patternDef = `<pattern id="smTex" width="52" height="52" patternUnits="userSpaceOnUse">
+      <path d="M 26 2 L 50 26 L 26 50 L 2 26 Z" fill="none" stroke="${p.accent}" stroke-width="1" stroke-opacity="0.10"/>
+    </pattern>`;
+  } else {
+    patternDef = `<pattern id="smTex" width="40" height="40" patternUnits="userSpaceOnUse">
+      <circle cx="20" cy="20" r="2.2" fill="#ffffff" fill-opacity="0.09"/>
+    </pattern>`;
+  }
+
+  // Layer 4: Framing decorative wave around header zone (center stays clean!)
+  let framingSvg = "";
+  if (isLeft) {
+    const waveX = Math.round(headerSize + 18);
+    framingSvg = `
+      <path d="M 0 0 L ${waveX} 0 Q ${waveX + 26} ${Math.round(h * 0.25)} ${waveX - 6} ${Math.round(h * 0.5)} Q ${waveX - 32} ${Math.round(h * 0.78)} ${waveX + 18} ${h} L 0 ${h} Z" fill="#0f172a" fill-opacity="0.14"/>
+      <path d="M ${waveX} 0 Q ${waveX + 26} ${Math.round(h * 0.25)} ${waveX - 6} ${Math.round(h * 0.5)} Q ${waveX - 32} ${Math.round(h * 0.78)} ${waveX + 18} ${h}" fill="none" stroke="${p.accent}" stroke-width="4" stroke-opacity="0.45"/>
+      <path d="M 0 ${h - 60} Q ${Math.round(w * 0.5)} ${h - 10} ${w} ${h - 80} L ${w} ${h} L 0 ${h} Z" fill="${p.wave}" fill-opacity="0.20"/>
+    `;
+  } else {
+    const waveY = Math.round(headerSize + 14);
+    framingSvg = `
+      <path d="M 0 ${waveY - 22} Q ${Math.round(w * 0.26)} ${waveY + 26} ${Math.round(w * 0.52)} ${waveY - 6} Q ${Math.round(w * 0.78)} ${waveY - 30} ${w} ${waveY + 14} L ${w} ${waveY + 64} L 0 ${waveY + 64} Z" fill="${p.wave}" fill-opacity="0.22"/>
+      <path d="M 0 ${waveY - 12} Q ${Math.round(w * 0.26)} ${waveY + 32} ${Math.round(w * 0.52)} ${waveY + 4} Q ${Math.round(w * 0.78)} ${waveY - 22} ${w} ${waveY + 20}" fill="none" stroke="${p.accent}" stroke-width="4.5" stroke-opacity="0.5"/>
+      <path d="M 0 ${h - 68} Q ${Math.round(w * 0.35)} ${h - 22} ${Math.round(w * 0.7)} ${h - 54} Q ${Math.round(w * 0.88)} ${h - 70} ${w} ${h - 40} L ${w} ${h} L 0 ${h} Z" fill="${p.wave2}" fill-opacity="0.24"/>
+    `;
+  }
+
+  // Layer 5: Corner ornaments based on theme + detected keywords (kept at outer edges!)
+  const cornerOrnaments = [];
+  const wantFireworks = motifs.includes("fireworks") || themeKey === "natal_tahunbaru";
+  const wantSnow = motifs.includes("snowflakes") || themeKey === "frozen_fresh";
+  const wantLanterns = motifs.includes("ramadhan") || themeKey === "ramadhan_lebaran";
+  const wantBalloons = motifs.includes("balloons") || (themeKey === "pastel_cute" && variantIdx === 1);
+  const wantRibbons = motifs.includes("merdeka") || themeKey === "kemerdekaan_ri";
+  const wantFlash = motifs.includes("flash") || themeKey === "flash_sale";
+
+  if (wantFireworks) {
+    const rMain = Math.round(Math.min(72, minDim * 0.088));
+    cornerOrnaments.push(renderSvgFirework(Math.round(w * 0.08), Math.round(Math.min(84, headerSize * 0.52)), rMain, "#fde047", 2.8));
+    cornerOrnaments.push(renderSvgFirework(Math.round(w * 0.92), Math.round(Math.min(92, headerSize * 0.56)), Math.round(rMain * 0.88), "#ff66c4", 2.6));
+    cornerOrnaments.push(renderSvgFirework(Math.round(w * 0.14), Math.round(h - 64), Math.round(rMain * 0.62), "#38bdf8", 2.2));
+    cornerOrnaments.push(renderSvgFirework(Math.round(w * 0.88), Math.round(h - 58), Math.round(rMain * 0.68), "#fde047", 2.2));
+  }
+  if (wantSnow) {
+    cornerOrnaments.push(renderSvgSnowflake(Math.round(w * 0.06), Math.round(headerSize * 0.45), 34, "#ffffff", 0.72));
+    cornerOrnaments.push(renderSvgSnowflake(Math.round(w * 0.94), Math.round(headerSize * 0.52), 38, "#e0f2fe", 0.68));
+    cornerOrnaments.push(renderSvgSnowflake(Math.round(w * 0.10), Math.round(h - 46), 28, "#ffffff", 0.55));
+    cornerOrnaments.push(renderSvgSnowflake(Math.round(w * 0.91), Math.round(h - 52), 30, "#a5f3fc", 0.58));
+  }
+  if (wantLanterns) {
+    cornerOrnaments.push(renderSvgLantern(Math.round(w * 0.065), -6, 0.85, "#fde047"));
+    cornerOrnaments.push(renderSvgLantern(Math.round(w * 0.935), -2, 0.92, "#f59e0b"));
+    if (w >= 900) {
+      cornerOrnaments.push(renderSvgLantern(Math.round(w * 0.125), -18, 0.68, "#fbbf24"));
+      cornerOrnaments.push(renderSvgLantern(Math.round(w * 0.875), -14, 0.72, "#fde047"));
+    }
+  }
+  if (wantBalloons) {
+    cornerOrnaments.push(renderSvgBalloon(Math.round(w * 0.055), Math.round(Math.min(72, headerSize * 0.48)), 28, "#ff66c4"));
+    cornerOrnaments.push(renderSvgBalloon(Math.round(w * 0.105), Math.round(Math.min(96, headerSize * 0.64)), 22, "#fde047"));
+    cornerOrnaments.push(renderSvgBalloon(Math.round(w * 0.94), Math.round(Math.min(70, headerSize * 0.46)), 28, "#38b6ff"));
+    cornerOrnaments.push(renderSvgBalloon(Math.round(w * 0.89), Math.round(Math.min(98, headerSize * 0.64)), 22, "#34d399"));
+  }
+  if (wantRibbons) {
+    cornerOrnaments.push(`<path d="M 0 0 L ${Math.round(w * 0.18)} 0 Q ${Math.round(w * 0.08)} 48 0 ${Math.round(Math.min(180, headerSize + 30))} Z" fill="#ffffff" fill-opacity="0.28"/>`);
+    cornerOrnaments.push(`<path d="M ${w} 0 L ${Math.round(w * 0.82)} 0 Q ${Math.round(w * 0.92)} 52 ${w} ${Math.round(Math.min(180, headerSize + 30))} Z" fill="#ffffff" fill-opacity="0.28"/>`);
+  }
+  if (wantFlash) {
+    cornerOrnaments.push(`<polygon points="${Math.round(w * 0.06)},8 ${Math.round(w * 0.03)},${Math.round(headerSize * 0.56)} ${Math.round(w * 0.055)},${Math.round(headerSize * 0.56)} ${Math.round(w * 0.04)},${Math.round(headerSize * 0.95)} ${Math.round(w * 0.085)},${Math.round(headerSize * 0.46)} ${Math.round(w * 0.06)},${Math.round(headerSize * 0.46)}" fill="#fde047" opacity="0.72"/>`);
+    cornerOrnaments.push(`<polygon points="${Math.round(w * 0.94)},8 ${Math.round(w * 0.91)},${Math.round(headerSize * 0.56)} ${Math.round(w * 0.935)},${Math.round(headerSize * 0.56)} ${Math.round(w * 0.92)},${Math.round(headerSize * 0.95)} ${Math.round(w * 0.965)},${Math.round(headerSize * 0.46)} ${Math.round(w * 0.94)},${Math.round(headerSize * 0.46)}" fill="#fde047" opacity="0.72"/>`);
+  }
+
+  // Layer 6: Confetti & 4-point sparkles strictly around outer margins
+  const sparkles = [];
+  const confettiPalette = [p.accent, "#ffffff", p.glow1, p.glow2];
+  for (let i = 0; i < 28; i++) {
+    const side = i % 4;
+    let sx = 0, sy = 0;
+    if (side === 0) { sx = 12 + rng() * Math.max(40, w * 0.14); sy = 10 + rng() * (headerSize * 0.95); }
+    else if (side === 1) { sx = w - 12 - rng() * Math.max(40, w * 0.14); sy = 10 + rng() * (headerSize * 0.95); }
+    else if (side === 2) { sx = 16 + rng() * (w - 32); sy = h - 8 - rng() * 54; }
+    else { sx = rng() < 0.5 ? 8 + rng() * 34 : w - 8 - rng() * 34; sy = headerSize + rng() * Math.max(40, h - headerSize - 60); }
+    const col = confettiPalette[i % confettiPalette.length];
+    if (i % 3 === 0) {
+      sparkles.push(renderSvgFourPointStar(Math.round(sx), Math.round(sy), Math.round(7 + rng() * 9), col, 0.85));
+    } else if (i % 3 === 1) {
+      const rot = Math.round(rng() * 180);
+      sparkles.push(`<rect x="${Math.round(sx)}" y="${Math.round(sy)}" width="${Math.round(6 + rng() * 9)}" height="${Math.round(3 + rng() * 3)}" rx="1.5" fill="${col}" fill-opacity="0.78" transform="rotate(${rot} ${Math.round(sx)} ${Math.round(sy)})"/>`);
+    } else {
+      sparkles.push(`<circle cx="${Math.round(sx)}" cy="${Math.round(sy)}" r="${(2.5 + rng() * 4).toFixed(1)}" fill="${col}" fill-opacity="0.72"/>`);
+    }
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+    <defs>
+      <linearGradient id="smBaseGrad" x1="${variantIdx === 1 ? "0" : "0.1"}" y1="0" x2="${variantIdx === 2 ? "1" : "0.2"}" y2="1">
+        <stop offset="0%" stop-color="${p.stops[0]}"/>
+        <stop offset="48%" stop-color="${p.stops[1]}"/>
+        <stop offset="100%" stop-color="${p.stops[2]}"/>
+      </linearGradient>
+      <radialGradient id="smGlow1" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="${p.glow1}" stop-opacity="0.58"/>
+        <stop offset="100%" stop-color="${p.glow1}" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="smGlow2" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="${p.glow2}" stop-opacity="0.48"/>
+        <stop offset="100%" stop-color="${p.glow2}" stop-opacity="0"/>
+      </radialGradient>
+      ${patternDef}
+    </defs>
+    <rect width="${w}" height="${h}" fill="url(#smBaseGrad)"/>
+    <rect width="${w}" height="${h}" fill="url(#smTex)"/>
+    ${orbsSvg}
+    <g>${raysSvg.join("")}</g>
+    ${framingSvg}
+    <g>${cornerOrnaments.join("")}</g>
+    <g>${sparkles.join("")}</g>
+  </svg>`;
+}
+
+async function generateFlyerInstantBackground(isFallback = false) {
+  const spec = getActiveCanvasSpec();
+  const headerPos = flyerConfig.headerPos || spec.defaultHeaderPos;
+  const headerSize = headerPos === "left"
+    ? (Number(flyerConfig.headerWidth) || spec.defaultHeaderSize)
+    : (Number(flyerConfig.headerHeight) || spec.defaultHeaderSize);
+  const theme = flyerConfig.aiTheme || "shinemart_signature";
+  const keywordText = [flyerConfig.headerTagline, flyerConfig.headerPeriod, flyerConfig.headerSubtitle, flyerConfig.aiExtraPrompt].join(" ");
+  const variant = flyerInstantVariantSeed++;
+  const motifs = detectFlyerKeywords(keywordText);
+
+  try {
+    const svg = buildInstantFlyerBgSvg({
+      width: spec.width,
+      height: spec.height,
+      headerPos,
+      headerSize,
+      theme,
+      variant,
+      keywordText
+    });
+    const svgDataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    const fittedDataUrl = await fitAndCompressFlyerBgDataUrl(svgDataUrl, spec.width, spec.height);
+    saveGeneratedFlyerBgAndRefresh(fittedDataUrl);
+
+    const themeLabel = FLYER_THEME_LABELS[theme] || theme;
+    const motifMap = {
+      fireworks: "Kembang Api",
+      balloons: "Balon Pesta",
+      snowflakes: "Salju / Es",
+      ramadhan: "Lentera Ramadhan",
+      flash: "Kilat Promo",
+      merdeka: "Pita Merah Putih"
+    };
+    const motifBadges = motifs.length > 0
+      ? ` + Ornamen <b>${motifs.map((m) => motifMap[m] || m).join(", ")}</b>`
+      : "";
+    const fallbackPrefix = isFallback
+      ? `<div class="font-extrabold text-amber-800 mb-1"><i class="fas fa-info-circle mr-1"></i> Server AI gratis sedang sibuk/lambat — otomatis beralih ke Grafis Instan!</div>`
+      : "";
+
+    setFlyerAiStatus(
+      isFallback ? "warning" : "success",
+      `${fallbackPrefix}<i class="fas fa-check-circle mr-1"></i> <b>Background Grafis Instan jadi!</b> (${escapeFlyerHtml(themeLabel)}, Variasi #${(variant % 3) + 1}${motifBadges})<br>Klik tombol lagi untuk variasi baru atau edit tagline langsung di bawah.`
+    );
+    if (typeof showAdminToast === "function") {
+      showAdminToast("Background gratis berhasil dibuat!", "success");
+    }
+  } catch (err) {
+    console.error("Gagal membuat background grafis instan:", err);
+    setFlyerAiStatus("error", `<i class="fas fa-exclamation-triangle mr-1"></i> Gagal membuat background grafis: ${escapeFlyerHtml(err.message || err)}`);
+  }
+}
+
+async function generateFlyerPollinationsBackground() {
+  const btn = document.getElementById("btnGenerateFlyerAiBg");
+  const origHtml = btn ? btn.innerHTML : "";
+  const spec = getActiveCanvasSpec();
+  const canvasMode = flyerConfig.canvasMode || "a4_portrait";
+  const headerPos = flyerConfig.headerPos || spec.defaultHeaderPos;
+  const sz = FLYER_POLLINATIONS_SIZES[canvasMode] || { w: 768, h: 1024 };
+  const theme = flyerConfig.aiTheme || "shinemart_signature";
+  const themeLabel = FLYER_THEME_LABELS[theme] || "retail supermarket promo";
+  const extra = String(flyerConfig.aiExtraPrompt || "").trim();
+  const tagline = String(flyerConfig.headerTagline || "").trim();
+
+  const headerArea = headerPos === "left"
+    ? "clean uncluttered left sidebar area for text overlay, ornaments only at outer corners"
+    : "clean uncluttered top banner area for text overlay, ornaments only at far left and far right corners";
+
+  const prompt = [
+    `Vibrant modern minimarket promotional flyer background, theme ${themeLabel}`,
+    tagline ? `mood inspired by ${tagline}` : "",
+    extra,
+    headerArea,
+    "smooth studio gradient, glossy sunburst rays, subtle sparkles, festive confetti on edges",
+    "no text, no words, no letters, no numbers, no watermark, no logo, no product boxes"
+  ].filter(Boolean).join(", ");
+
+  const seed = Math.floor(Math.random() * 999999);
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${sz.w}&height=${sz.h}&seed=${seed}&nologo=true&enhance=true`;
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i><span>Membuat AI Gambar Gratis...</span>`;
+  }
+  setFlyerAiStatus(
+    "info",
+    `<i class="fas fa-spinner fa-spin mr-1"></i> Menghubungi <b>AI Gratis (Pollinations)</b> untuk kanvas <b>${escapeFlyerHtml(spec.label)}</b> (${sz.w}×${sz.h}). Mohon tunggu 5–25 detik...`
+  );
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 25000);
+
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.startsWith("image/")) {
+      throw new Error("Respons bukan gambar");
+    }
+    const blob = await res.blob();
+    const rawDataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Gagal membaca blob gambar"));
+      reader.readAsDataURL(blob);
+    });
+    const fittedDataUrl = await fitAndCompressFlyerBgDataUrl(rawDataUrl, spec.width, spec.height);
+    saveGeneratedFlyerBgAndRefresh(fittedDataUrl);
+
+    setFlyerAiStatus(
+      "success",
+      `<i class="fas fa-check-circle mr-1"></i> <b>Background AI Gratis berhasil dibuat!</b> (Seed #${seed})<br>Tagline &amp; logo Shinemart tetap tajam dan bisa diedit langsung di bawah.`
+    );
+    if (typeof showAdminToast === "function") {
+      showAdminToast("Background AI Gratis berhasil dibuat!", "success");
+    }
+  } catch (err) {
+    console.warn("Pollinations AI gagal/timeout, fallback ke Grafis Instan:", err);
+    await generateFlyerInstantBackground(true);
+  } finally {
+    clearTimeout(timeoutId);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
 async function generateFlyerAiBackground() {
+  const engine = FLYER_BG_ENGINES[flyerConfig.bgEngine] ? flyerConfig.bgEngine : "instant_graphic";
+  if (engine === "instant_graphic") {
+    await generateFlyerInstantBackground(false);
+    return;
+  }
+  if (engine === "pollinations_free") {
+    await generateFlyerPollinationsBackground();
+    return;
+  }
+  await generateFlyerGeminiEdgeBackground();
+}
+
+async function generateFlyerGeminiEdgeBackground() {
   const btn = document.getElementById("btnGenerateFlyerAiBg");
   const origHtml = btn ? btn.innerHTML : "";
   const spec = getActiveCanvasSpec();
@@ -2673,7 +3206,7 @@ async function generateFlyerAiBackground() {
 
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i><span>Membuat Background AI...</span>`;
+    btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i><span>Membuat Gemini AI...</span>`;
   }
   setFlyerAiStatus(
     "info",
@@ -2681,10 +3214,22 @@ async function generateFlyerAiBackground() {
   );
 
   const guideBtnHtml = `
-    <div class="mt-2">
+    <div class="mt-2 flex flex-wrap gap-1.5">
       <button type="button" onclick="openFlyerAiEdgeGuideModal()"
         class="px-2.5 py-1 bg-[#0077d6] hover:bg-[#005fa8] text-white font-extrabold rounded-lg text-[10px] transition inline-flex items-center gap-1">
-        <i class="fas fa-book-open"></i><span>Buka Panduan Deploy Edge Function</span>
+        <i class="fas fa-book-open"></i><span>Buka Panduan Deploy</span>
+      </button>
+    </div>
+  `;
+  const freeSwitchHtml = `
+    <div class="mt-2 flex flex-wrap gap-1.5">
+      <button type="button" onclick="setFlyerBgEngine('instant_graphic'); generateFlyerAiBackground();"
+        class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg text-[10px] transition inline-flex items-center gap-1">
+        <i class="fas fa-bolt"></i><span>Pakai Grafis Instan (Gratis)</span>
+      </button>
+      <button type="button" onclick="setFlyerBgEngine('pollinations_free'); generateFlyerAiBackground();"
+        class="px-2.5 py-1 bg-[#0077d6] hover:bg-[#005fa8] text-white font-extrabold rounded-lg text-[10px] transition inline-flex items-center gap-1">
+        <i class="fas fa-magic"></i><span>Coba AI Gratis (Pollinations)</span>
       </button>
     </div>
   `;
@@ -2736,8 +3281,22 @@ async function generateFlyerAiBackground() {
         );
         return;
       }
-      const errMsg = escapeFlyerHtml(payload?.error || rawText.slice(0, 220) || `HTTP ${response.status}`);
-      setFlyerAiStatus("error", `<i class="fas fa-exclamation-triangle mr-1"></i> Gagal: ${errMsg}`);
+      const rawErrStr = String(payload?.error || rawText || "");
+      const isQuotaFreeTier =
+        response.status === 429 ||
+        payload?.code === "GEMINI_QUOTA_FREE_TIER" ||
+        /limit:\s*0|free_tier|free tier|exceeded your current quota/i.test(rawErrStr);
+      if (isQuotaFreeTier) {
+        setFlyerAiStatus(
+          "warning",
+          `<div class="font-extrabold"><i class="fas fa-exclamation-circle mr-1"></i> Kuota Gratis Gemini Image API = 0</div>
+           <div>Model pembuat gambar Gemini memerlukan <b>Billing (Tier 1)</b> di Google AI Studio. Sebelum mengaktifkan billing, langsung pakai opsi gratis di bawah:</div>
+           ${freeSwitchHtml}`
+        );
+        return;
+      }
+      const errMsg = escapeFlyerHtml(rawErrStr.slice(0, 260) || `HTTP ${response.status}`);
+      setFlyerAiStatus("error", `<i class="fas fa-exclamation-triangle mr-1"></i> Gagal: ${errMsg}${freeSwitchHtml}`);
       return;
     }
 
@@ -2748,45 +3307,29 @@ async function generateFlyerAiBackground() {
     const mimeType = payload.mimeType || "image/png";
     const rawDataUrl = `data:${mimeType};base64,${payload.imageBase64}`;
     const fittedDataUrl = await fitAndCompressFlyerBgDataUrl(rawDataUrl, spec.width, spec.height);
-
-    flyerCustomBgDataUrl = fittedDataUrl;
-    try {
-      localStorage.setItem(FLYER_STORAGE_BG_KEY, fittedDataUrl);
-    } catch (storageErr) {
-      console.warn("Background AI terlalu besar untuk localStorage:", storageErr);
-    }
-
-    // Automatically ensure Hybrid Header overlay stays visible over AI background
-    if (flyerConfig.showHeaderOverlay === false) {
-      flyerConfig.showHeaderOverlay = true;
-      const overlayCb = document.getElementById("flyerToggleHeaderOverlay");
-      if (overlayCb) overlayCb.checked = true;
-    }
-
-    saveFlyerConfigState();
-    applyFlyerVisualSettings();
+    saveGeneratedFlyerBgAndRefresh(fittedDataUrl);
 
     const modelBadge = payload.model ? ` (<code>${escapeFlyerHtml(payload.model)}</code>)` : "";
     setFlyerAiStatus(
       "success",
-      `<i class="fas fa-check-circle mr-1"></i> <b>Background AI berhasil dibuat!</b>${modelBadge}<br>Tagline &amp; logo Shinemart tetap tajam dan bisa diubah di bawah tanpa generate ulang.`
+      `<i class="fas fa-check-circle mr-1"></i> <b>Background Gemini AI berhasil dibuat!</b>${modelBadge}<br>Tagline &amp; logo Shinemart tetap tajam dan bisa diubah di bawah tanpa generate ulang.`
     );
     if (typeof showAdminToast === "function") {
-      showAdminToast("Background AI berhasil dibuat!", "success");
+      showAdminToast("Background Gemini AI berhasil dibuat!", "success");
     }
   } catch (err) {
-    console.error("Error generateFlyerAiBackground:", err);
+    console.error("Error generateFlyerGeminiEdgeBackground:", err);
     const msg = err instanceof Error ? err.message : String(err);
     const isNetworkErr = /failed to fetch|networkerror|load failed/i.test(msg);
     if (isNetworkErr) {
       setFlyerAiStatus(
         "warning",
         `<div class="font-extrabold">Tidak dapat terhubung ke Edge Function <code>generate-flyer-bg</code>.</div>
-         <div>Pastikan function sudah di-deploy di Supabase (dengan opsi <b>Verify JWT with legacy secret = OFF</b>) dan koneksi internet aktif.</div>
-         ${guideBtnHtml}`
+         <div>Pastikan function sudah di-deploy di Supabase (<b>Verify JWT = OFF</b>) atau langsung gunakan opsi gratis:</div>
+         ${freeSwitchHtml}`
       );
     } else {
-      setFlyerAiStatus("error", `<i class="fas fa-exclamation-triangle mr-1"></i> Gagal: ${escapeFlyerHtml(msg)}`);
+      setFlyerAiStatus("error", `<i class="fas fa-exclamation-triangle mr-1"></i> Gagal: ${escapeFlyerHtml(msg.slice(0, 240))}${freeSwitchHtml}`);
     }
   } finally {
     if (btn) {
@@ -3000,6 +3543,7 @@ Deno.serve(async (req: Request) => {
   ].filter((m, idx, arr): m is string => Boolean(m) && arr.indexOf(m) === idx);
 
   let lastErrorMessage = "Gemini API tidak mengembalikan gambar.";
+  let sawFreeTierLimitZero = false;
 
   for (const model of candidateModels) {
     const endpoint = \`https://generativelanguage.googleapis.com/v1beta/models/\${model}:generateContent?key=\${encodeURIComponent(geminiKey)}\`;
@@ -3047,6 +3591,12 @@ Deno.serve(async (req: Request) => {
           (typeof errObj?.message === "string" && errObj.message) ||
           attempt.text.slice(0, 260) ||
           \`HTTP \${attempt.res.status}\`;
+        if (
+          attempt.res.status === 429 &&
+          /limit:\\s*0|free_tier|free tier/i.test(apiMsg)
+        ) {
+          sawFreeTierLimitZero = true;
+        }
         lastErrorMessage = \`[\${model}] \${apiMsg}\`;
         continue;
       }
@@ -3065,6 +3615,17 @@ Deno.serve(async (req: Request) => {
     } catch (err) {
       lastErrorMessage = \`[\${model}] \${err instanceof Error ? err.message : String(err)}\`;
     }
+  }
+
+  if (sawFreeTierLimitZero) {
+    return jsonResponse(
+      {
+        error:
+          "Kuota gratis Gemini Image API adalah 0 (limit: 0). Aktifkan Billing (Tier 1) di Google AI Studio, atau gunakan mode Grafis Instan / AI Gratis.",
+        code: "GEMINI_QUOTA_FREE_TIER",
+      },
+      429,
+    );
   }
 
   return jsonResponse({ error: lastErrorMessage, code: "GEMINI_API_ERROR" }, 502);
