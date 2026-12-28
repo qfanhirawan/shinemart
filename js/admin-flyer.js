@@ -16,6 +16,7 @@ const FLYER_CANVAS_SPECS = {
     height: 1123,
     cssClass: "",
     isLandscape: false,
+    layoutGroup: "portrait",
     printSize: "A4 portrait",
     printW: "210mm",
     printH: "297mm",
@@ -33,6 +34,7 @@ const FLYER_CANVAS_SPECS = {
     height: 794,
     cssClass: "canvas-a4_landscape",
     isLandscape: true,
+    layoutGroup: "landscape",
     printSize: "A4 landscape",
     printW: "297mm",
     printH: "210mm",
@@ -50,6 +52,7 @@ const FLYER_CANVAS_SPECS = {
     height: 720,
     cssClass: "canvas-tv_169",
     isLandscape: true,
+    layoutGroup: "landscape",
     printSize: "297mm 167mm",
     printW: "297mm",
     printH: "167mm",
@@ -67,6 +70,7 @@ const FLYER_CANVAS_SPECS = {
     height: 450,
     cssClass: "canvas-banner_31",
     isLandscape: true,
+    layoutGroup: "landscape",
     printSize: "300mm 100mm",
     printW: "300mm",
     printH: "100mm",
@@ -78,6 +82,42 @@ const FLYER_CANVAS_SPECS = {
     label: "Spanduk 3:1",
     pdfBtnLabel: "Cetak / Simpan PDF (Spanduk 3:1)",
     bgHint: "Upload gambar spanduk rasio 3:1 (misal 150×50 cm / 300×100 cm). Gunakan tombol Download Gambar PNG (HD) untuk percetakan MMT."
+  },
+  ig_post_11: {
+    width: 1080,
+    height: 1080,
+    cssClass: "canvas-ig_post_11",
+    isLandscape: false,
+    layoutGroup: "ig_post",
+    printSize: "210mm 210mm",
+    printW: "210mm",
+    printH: "210mm",
+    defaultHeaderPos: "top",
+    defaultHeaderSize: 168,
+    defaultLayout: "ig_post_4",
+    defaultZoom: 65,
+    defaultInfoStrip: true,
+    label: "IG Post 1:1",
+    pdfBtnLabel: "Cetak / Simpan PDF (IG Post 1:1)",
+    bgHint: "Upload gambar persegi 1:1 (1080×1080 px) untuk Feed Instagram. Bagian atas tampil sebagai header, lalu klik Download Gambar PNG (HD)."
+  },
+  ig_reels_916: {
+    width: 720,
+    height: 1280,
+    cssClass: "canvas-ig_reels_916",
+    isLandscape: false,
+    layoutGroup: "ig_reels",
+    printSize: "169mm 300mm",
+    printW: "169mm",
+    printH: "300mm",
+    defaultHeaderPos: "top",
+    defaultHeaderSize: 196,
+    defaultLayout: "reels_grid_6",
+    defaultZoom: 65,
+    defaultInfoStrip: true,
+    label: "IG Reels 9:16",
+    pdfBtnLabel: "Cetak / Simpan PDF (IG Reels 9:16)",
+    bgHint: "Upload gambar vertikal 9:16 (1080×1920 px) untuk Instagram Reels / Story. Gunakan Download Gambar PNG (HD) untuk upload ke Instagram."
   }
 };
 
@@ -220,6 +260,110 @@ const FLYER_LAYOUTS = {
     isLandscape: true,
     rows: [
       { cls: "sm-flyer-row sm-flyer-row-eight", slots: [0, 1, 2, 3, 4, 5, 6, 7] }
+    ]
+  },
+  ig_post_1: {
+    label: "Poster IG 1 Produk",
+    formula: "1 Produk Utama (Full 1:1)",
+    slotCount: 1,
+    wideSlots: new Set([0]),
+    isCompact5: false,
+    isSpacious3: false,
+    boardClass: "is-poster-1",
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-single", slots: [0] }
+    ]
+  },
+  ig_post_4: {
+    label: "Grid IG 2×2 (4 Produk)",
+    formula: "Grid Besar 2 × 2 (Feed 1:1)",
+    slotCount: 4,
+    wideSlots: new Set([0, 1, 2, 3]),
+    isCompact5: false,
+    isSpacious3: false,
+    boardClass: "is-spacious-2",
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-hero-2", slots: [0, 1] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-2", slots: [2, 3] }
+    ]
+  },
+  ig_post_6: {
+    label: "Grid IG 3×2 (6 Produk)",
+    formula: "Grid Promo 3 × 2 (Feed 1:1)",
+    slotCount: 6,
+    wideSlots: new Set(),
+    isCompact5: false,
+    isSpacious3: false,
+    boardClass: "is-spacious-2",
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [0, 1, 2] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [3, 4, 5] }
+    ]
+  },
+  ig_post_9: {
+    label: "Grid IG 3×3 (9 Produk)",
+    formula: "Katalog Simetris 3 × 3 (Feed 1:1)",
+    slotCount: 9,
+    wideSlots: new Set(),
+    isCompact5: false,
+    isSpacious3: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [0, 1, 2] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [3, 4, 5] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [6, 7, 8] }
+    ]
+  },
+  reels_bento_5: {
+    label: "Bento Reels (5 Produk)",
+    formula: "1 Hero Atas + Grid 2 × 2",
+    slotCount: 5,
+    wideSlots: new Set([0]),
+    isCompact5: false,
+    isSpacious3: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-single", slots: [0] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-2", slots: [1, 2] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-2", slots: [3, 4] }
+    ]
+  },
+  reels_grid_6: {
+    label: "Reels Besar 2×3 (6 Produk)",
+    formula: "Grid 2 × 3 Baris (Optimal HP)",
+    slotCount: 6,
+    wideSlots: new Set([0, 1, 2, 3, 4, 5]),
+    isCompact5: false,
+    isSpacious3: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-hero-2", slots: [0, 1] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-2", slots: [2, 3] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-2", slots: [4, 5] }
+    ]
+  },
+  reels_grid_9: {
+    label: "Reels Katalog 3×3 (9 Produk)",
+    formula: "Grid 3 × 3 Baris (9:16)",
+    slotCount: 9,
+    wideSlots: new Set(),
+    isCompact5: false,
+    isSpacious3: true,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [0, 1, 2] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [3, 4, 5] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [6, 7, 8] }
+    ]
+  },
+  reels_grid_12: {
+    label: "Reels Penuh 3×4 (12 Produk)",
+    formula: "Grid 3 × 4 Baris (9:16)",
+    slotCount: 12,
+    wideSlots: new Set(),
+    isCompact5: false,
+    isSpacious3: false,
+    rows: [
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [0, 1, 2] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [3, 4, 5] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [6, 7, 8] },
+      { cls: "sm-flyer-row sm-flyer-row-hero-3", slots: [9, 10, 11] }
     ]
   }
 };
@@ -556,15 +700,16 @@ function getDefaultFlyerBackgroundDataUrl() {
     const hh = Number(flyerConfig.headerHeight) || spec.defaultHeaderSize;
     const isShortTop = hh <= 105;
     const pillW = 248;
+    const yOff = Math.max(0, Math.round((hh - 146) / 2));
     headerArtHtml = isShortTop ? `
       <text x="${cx}" y="44" text-anchor="middle" font-family="Segoe UI, Arial" font-size="34" font-weight="900" font-style="italic" fill="#ffe600" stroke="#003966" stroke-width="5" paint-order="stroke">PALING MURAH • SHINEMART</text>
       <rect x="${cx - 140}" y="56" width="280" height="20" rx="10" fill="#ffe600"/>
       <text x="${cx}" y="70" text-anchor="middle" font-family="Segoe UI, Arial" font-size="10" font-weight="900" fill="#0f172a">UPLOAD GAMBAR HEADER 16:9 / CUSTOM DI KIRI</text>
     ` : `
-      <text x="${cx}" y="64" text-anchor="middle" font-family="Segoe UI, Arial" font-size="38" font-weight="900" font-style="italic" fill="#ffe600" stroke="#003966" stroke-width="5" paint-order="stroke">PALING MURAH</text>
-      <text x="${cx}" y="96" text-anchor="middle" font-family="Segoe UI, Arial" font-size="15" font-weight="800" fill="#ffffff">SHINEMART MINIMARKET &amp; FROZEN FOOD</text>
-      <rect x="${cx - pillW / 2}" y="108" width="${pillW}" height="24" rx="12" fill="#ffe600"/>
-      <text x="${cx}" y="124" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" font-weight="900" fill="#0f172a">UPLOAD GAMBAR CUSTOM DI PANEL KIRI</text>
+      <text x="${cx}" y="${64 + yOff}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="38" font-weight="900" font-style="italic" fill="#ffe600" stroke="#003966" stroke-width="5" paint-order="stroke">PALING MURAH</text>
+      <text x="${cx}" y="${96 + yOff}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="15" font-weight="800" fill="#ffffff">SHINEMART MINIMARKET &amp; FROZEN FOOD</text>
+      <rect x="${cx - pillW / 2}" y="${108 + yOff}" width="${pillW}" height="24" rx="12" fill="#ffe600"/>
+      <text x="${cx}" y="${124 + yOff}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="11" font-weight="900" fill="#0f172a">UPLOAD GAMBAR CUSTOM DI PANEL KIRI</text>
     `;
   }
 
@@ -756,7 +901,7 @@ function syncFlyerHeaderSliderUi() {
   }
   if (rangeEl) {
     rangeEl.min = isLeft ? "160" : "60";
-    rangeEl.max = isLeft ? "360" : "260";
+    rangeEl.max = "360";
     rangeEl.value = String(val);
   }
   if (valLabel) {
@@ -785,10 +930,17 @@ function updateFlyerCanvasAndHeaderButtonsActive() {
       : "py-1.5 px-2.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-slate-600 font-bold text-[10.5px] transition flex items-center justify-center gap-1.5";
   });
 
+  const group = spec.layoutGroup || (spec.isLandscape ? "landscape" : "portrait");
   const portraitWrap = document.getElementById("flyerPortraitLayoutsWrap");
   const landscapeWrap = document.getElementById("flyerLandscapeLayoutsWrap");
+  const a4PortraitPresets = document.getElementById("flyerA4PortraitPresetsWrap");
+  const igPostPresets = document.getElementById("flyerIgPostPresetsWrap");
+  const igReelsPresets = document.getElementById("flyerIgReelsPresetsWrap");
   if (portraitWrap) portraitWrap.classList.toggle("hidden", !!spec.isLandscape);
   if (landscapeWrap) landscapeWrap.classList.toggle("hidden", !spec.isLandscape);
+  if (a4PortraitPresets) a4PortraitPresets.classList.toggle("hidden", group !== "portrait");
+  if (igPostPresets) igPostPresets.classList.toggle("hidden", group !== "ig_post");
+  if (igReelsPresets) igReelsPresets.classList.toggle("hidden", group !== "ig_reels");
 
   const printTxt = document.getElementById("flyerPrintBtnText");
   if (printTxt) printTxt.textContent = spec.pdfBtnLabel;
@@ -1033,7 +1185,7 @@ function updateFlyerLayoutButtonsActive() {
 
   document.querySelectorAll("[data-flyer-smart-slot]").forEach((btn) => {
     const n = Number(btn.getAttribute("data-flyer-smart-slot"));
-    const isActive = n === spec.slotCount && (activeMode.startsWith("smart_") || activeMode === "bento_16" || activeMode === "spotlight_14" || activeMode === "grid_4x4" || activeMode === "compact_4x5");
+    const isActive = n === spec.slotCount && !getActiveCanvasSpec().isLandscape;
     btn.className = isActive
       ? "py-1 rounded-lg border-2 border-[#0077d6] bg-[#0077d6] text-white text-[10px] font-black transition shadow-sm"
       : "py-1 rounded-lg border border-slate-200 bg-white hover:border-[#38b6ff] text-[10px] font-bold text-slate-600 transition";
@@ -1100,7 +1252,7 @@ function applyFlyerVisualSettings() {
   const isHeaderLeft = (flyerConfig.headerPos || spec.defaultHeaderPos) === "left";
 
   if (a4El) {
-    a4El.classList.remove("canvas-a4_landscape", "canvas-tv_169", "canvas-banner_31");
+    a4El.classList.remove("canvas-a4_landscape", "canvas-tv_169", "canvas-banner_31", "canvas-ig_post_11", "canvas-ig_reels_916");
     if (spec.cssClass) {
       a4El.classList.add(spec.cssClass);
     }
