@@ -1,0 +1,2 @@
+[functions.generate-flyer-bg]
+verify_jwt = false
