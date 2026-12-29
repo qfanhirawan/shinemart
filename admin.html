@@ -59,7 +59,7 @@
 
   <!-- Custom Styles System -->
   <link rel="stylesheet" href="css/styles.css?v=2.6">
-  <link rel="stylesheet" href="css/flyer-print.css?v=2.4">
+  <link rel="stylesheet" href="css/flyer-print.css?v=2.5">
 </head>
 
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-[#38b6ff] selection:text-white">
@@ -1964,6 +1964,42 @@
               <span id="flyerSlotCountHeading">4. Isi Produk (16 Slot Flyer)</span>
             </div>
 
+            <!-- Live Promo Tebus Murah dari POS (CAB-01) -->
+            <div class="p-2.5 rounded-2xl bg-gradient-to-br from-amber-50 via-yellow-50/60 to-pink-50/60 border border-amber-200/90 space-y-2">
+              <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                <span class="font-extrabold text-amber-900 text-[10.5px] flex items-center gap-1.5">
+                  <i class="fas fa-tag text-rose-500"></i>
+                  <span>Tebus Murah POS (CAB-01)</span>
+                </span>
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="refreshFlyerPosData(true)" title="Sinkronisasi ulang promo & harga live dari POS"
+                    class="px-2 py-0.5 bg-white hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[9.5px] font-extrabold transition inline-flex items-center gap-1">
+                    <i class="fas fa-sync-alt"></i><span>Sync POS</span>
+                  </button>
+                  <button type="button" onclick="openFlyerTebusSqlModal()" title="Panduan SQL RPC Tebus Murah di Supabase POS"
+                    class="px-2 py-0.5 bg-white hover:bg-sky-50 text-[#0077d6] border border-sky-200 rounded-lg text-[9.5px] font-extrabold transition">
+                    SQL RPC POS
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 text-[10px]">
+                <span id="flyerPosTebusStatusBadge" class="font-bold text-slate-600 truncate">Memuat data POS...</span>
+              </div>
+
+              <select id="flyerTebusGroupSelect" onchange="applyFlyerPreset('tebus_murah')"
+                class="hidden w-full px-2.5 py-1.5 bg-white border border-amber-200 rounded-xl font-bold text-amber-900 text-[10.5px] outline-none focus:border-amber-500">
+                <option value="__all__">Semua Promo Tebus Murah</option>
+              </select>
+
+              <button type="button" id="btnLoadFlyerTebusMurah" onclick="applyFlyerPreset('tebus_murah')"
+                class="w-full py-2 px-3 bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white font-extrabold rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
+                <i class="fas fa-bolt"></i>
+                <span>Muat Promo Tebus Murah POS</span>
+                <span id="flyerTebusCountBadge" class="bg-white/25 text-white text-[9.5px] font-black px-1.5 py-0.5 rounded-full">0</span>
+              </button>
+            </div>
+
             <button type="button" onclick="applyFlyerPreset('promo_mix')"
               class="w-full py-2 px-3 bg-pink-50 hover:bg-pink-100 text-[#e043a5] font-extrabold rounded-xl border border-pink-200 transition flex items-center justify-center gap-1.5">
               <i class="fas fa-fire"></i>
@@ -3812,6 +3848,10 @@
           <input type="text" id="flyerSlotPickerSearch" oninput="filterFlyerSlotPicker()" placeholder="Cari nama atau kategori produk..."
             class="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium outline-none focus:border-[#38b6ff]">
         </div>
+        <label class="inline-flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 px-3 py-2 rounded-xl border border-amber-200 cursor-pointer shrink-0">
+          <input type="checkbox" id="flyerSlotPickerTebusOnly" onchange="filterFlyerSlotPicker()" class="accent-amber-500">
+          <span>Tebus Murah</span>
+        </label>
         <label class="inline-flex items-center gap-1.5 text-xs font-bold text-[#e043a5] bg-pink-50 px-3 py-2 rounded-xl border border-pink-200 cursor-pointer shrink-0">
           <input type="checkbox" id="flyerSlotPickerPromoOnly" onchange="filterFlyerSlotPicker()" class="accent-[#ff66c4]">
           <span>Promo Saja</span>
@@ -3897,6 +3937,63 @@ npx supabase functions deploy generate-flyer-bg --no-verify-jwt</pre>
     </div>
   </div>
 
+  <!-- ================= MODAL SETUP SQL RPC TEBUS MURAH POS ================= -->
+  <div id="flyerTebusSqlModal" class="modal-backdrop fixed inset-0 z-[73] hidden items-center justify-center p-4">
+    <div class="modal-content bg-white w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl border border-slate-100 flex flex-col max-h-[90vh]">
+      <div class="p-4 sm:p-5 bg-gradient-to-r from-amber-600 via-rose-500 to-slate-900 text-white flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-sm shrink-0">
+            <i class="fas fa-database"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="font-extrabold text-sm sm:text-base leading-tight">Setup RPC Tebus Murah di Supabase POS</h3>
+            <p class="text-[11px] text-amber-100">Cukup jalankan 1× di project POS (<code>sspafsuypniwbzzbvlfq</code>) agar harga &amp; syarat Tebus Murah live</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeFlyerTebusSqlModal()" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-xs shrink-0 transition">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 flex-1 overflow-y-auto space-y-3.5 text-xs text-slate-700">
+        <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-1.5">
+          <div class="font-extrabold text-amber-900 flex items-center gap-1.5">
+            <i class="fas fa-info-circle"></i>
+            <span>Penting: Jalankan di Supabase POS, Bukan Supabase Katalog</span>
+          </div>
+          <ol class="list-decimal list-inside space-y-1 text-[11px] leading-relaxed text-amber-950">
+            <li>Buka Dashboard Supabase project <strong>POS ShineMart</strong> (<code>sspafsuypniwbzzbvlfq</code>) &rarr; menu <strong>SQL Editor</strong>.</li>
+            <li>Klik tombol <strong>Salin SQL RPC POS</strong> di bawah, tempel ke SQL Editor, lalu klik <strong>Run</strong>.</li>
+            <li>Setelah muncul <em>Success</em>, kembali ke sini dan klik tombol <strong>Cek &amp; Muat Tebus Murah Sekarang</strong>.</li>
+          </ol>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-extrabold text-slate-800 text-[11px]">Script <code>pos_tebus_murah_rpc.sql</code> (Read-Only)</span>
+            <button type="button" onclick="copyFlyerTebusSqlCode()"
+              class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white font-extrabold rounded-lg text-[11px] shadow-sm transition flex items-center gap-1.5">
+              <i class="fas fa-copy"></i>
+              <span>Salin SQL RPC POS</span>
+            </button>
+          </div>
+          <pre id="flyerTebusSqlCodePreview" class="bg-slate-900 text-slate-100 p-3.5 rounded-2xl overflow-x-auto text-[10.5px] font-mono leading-relaxed max-h-64"></pre>
+        </div>
+      </div>
+
+      <div class="p-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between items-center gap-2">
+        <button type="button" onclick="closeFlyerTebusSqlModal(); refreshFlyerPosData(true, true);"
+          class="px-4 py-2 bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white font-extrabold rounded-xl text-xs shadow-sm transition flex items-center gap-1.5">
+          <i class="fas fa-sync-alt"></i>
+          <span>Cek &amp; Muat Tebus Murah Sekarang</span>
+        </button>
+        <button type="button" onclick="closeFlyerTebusSqlModal()" class="px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-xs transition">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= MODAL IMPORT BARCODE MASSAL DARI EXCEL ================= -->
   <div id="bulkBarcodeModal" class="modal-backdrop fixed inset-0 z-[74] hidden items-center justify-center p-4">
     <div class="modal-content bg-white w-full max-w-3xl rounded-3xl overflow-hidden shadow-2xl border border-slate-100 flex flex-col max-h-[90vh]">
@@ -3971,7 +4068,7 @@ npx supabase functions deploy generate-flyer-bg --no-verify-jwt</pre>
   <!-- Script Khusus Admin -->
   <script src="js/admin.js?v=6.0-seasonal-theme"></script>
   <script src="js/admin-orders.js"></script>
-  <script src="js/admin-flyer.js?v=2.4"></script>
+  <script src="js/admin-flyer.js?v=2.5"></script>
 
   <!-- Sidebar & Tab Switcher Controller -->
   <script>

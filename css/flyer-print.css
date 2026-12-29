@@ -1232,6 +1232,60 @@
   font-weight: 900;
 }
 
+.sm-flyer-tebus-pill {
+  background: #fffbeb;
+  border: 1.5px solid #d97706;
+  border-radius: 5px;
+  padding: 1.5px 6px;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #92400e;
+  margin-bottom: 2px;
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  max-width: 100%;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(180, 83, 9, 0.16);
+}
+
+.sm-flyer-tebus-pill b {
+  color: #b91c1c;
+  font-weight: 900;
+}
+
+.sm-flyer-row-five .sm-flyer-tebus-pill,
+.sm-flyer-board.is-compact-5 .sm-flyer-tebus-pill {
+  font-size: 7.4px;
+  padding: 1px 4.5px;
+  gap: 2px;
+}
+
+.sm-flyer-a4 .sm-flyer-board.is-poster-1 .sm-flyer-tebus-pill {
+  font-size: 14px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  border-width: 2px;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.sm-flyer-a4 .sm-flyer-board.is-spacious-2 .sm-flyer-tebus-pill {
+  font-size: 10.5px;
+  padding: 2.5px 8px;
+  border-radius: 6px;
+}
+
+.sm-flyer-a4.canvas-ig_post_11 .sm-flyer-board.is-spacious-3 .sm-flyer-tebus-pill,
+.sm-flyer-a4.canvas-ig_reels_916 .sm-flyer-board.is-spacious-3 .sm-flyer-tebus-pill {
+  font-size: 9.5px;
+  padding: 2px 7px;
+}
+
+.sm-flyer-cell.is-tebus-murah .sm-flyer-pb-top {
+  background: linear-gradient(90deg, #b91c1c 0%, #d97706 100%);
+}
+
 .sm-flyer-price-box {
   display: inline-flex;
   flex-direction: column;

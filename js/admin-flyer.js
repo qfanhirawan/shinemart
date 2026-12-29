@@ -10,6 +10,18 @@ const FLYER_STORAGE_BG_KEY = "shinemart_flyer_custom_bg_v1";
 const FLYER_STORAGE_CFG_KEY = "shinemart_flyer_config_v1";
 const FLYER_STORAGE_TRANSFORMS_KEY = "shinemart_flyer_photo_transforms_v1";
 
+// Read-only POS Supabase configuration (CAB-01) for live promo & Tebus Murah sync
+const FLYER_POS_SUPABASE_URL = "https://sspafsuypniwbzzbvlfq.supabase.co";
+const FLYER_POS_SUPABASE_ANON_KEY = "sb_publishable_hL83Qf1Ogcp34whnRWpzgw_kyuqxxbx";
+const FLYER_POS_BRANCH_CODE = "CAB-01";
+const DEFAULT_TEBUS_PLACEHOLDER_IMG = "https://images.unsplash.com/photo-1542838132-92c53300491e?w=500";
+
+let flyerPosSupabaseInstance = null;
+let livePosCatalogRows = [];
+let livePosTebusPromos = [];
+let flyerPosTebusRpcMissing = false;
+let flyerPosLoadedOnce = false;
+
 const FLYER_CANVAS_SPECS = {
   a4_portrait: {
     width: 794,
@@ -812,6 +824,10 @@ async function initAdminFlyerTab() {
 
   if (!Array.isArray(liveSupabaseProducts) || liveSupabaseProducts.length === 0) {
     await fetchAllProductsForFlyer();
+  } else if (!flyerPosLoadedOnce) {
+    await fetchFlyerPosLiveFeeds();
+  } else {
+    syncFlyerTebusUiState();
   }
 
   populateFlyerCategoryDropdown();
@@ -920,9 +936,506 @@ async function fetchAllProductsForFlyer() {
 
     liveSupabaseProducts = allData;
     if (statusEl) statusEl.textContent = `${liveSupabaseProducts.length} produk siap digunakan.`;
+    await fetchFlyerPosLiveFeeds();
   } catch (err) {
     console.warn("Gagal fetch produk flyer:", err);
     if (statusEl) statusEl.textContent = "Gagal mengambil data produk.";
+  }
+}
+
+/* ==========================================================================
+   LIVE POS SYNC (CAB-01): PROMO PRODUK & TEBUS MURAH
+   ========================================================================== */
+function getFlyerPosSupabaseClient() {
+  if (flyerPosSupabaseInstance) return flyerPosSupabaseInstance;
+  if (typeof supabase !== "undefined" && FLYER_POS_SUPABASE_URL && FLYER_POS_SUPABASE_ANON_KEY) {
+    try {
+      flyerPosSupabaseInstance = supabase.createClient(
+        FLYER_POS_SUPABASE_URL,
+        FLYER_POS_SUPABASE_ANON_KEY,
+        {
+          auth: {
+            persistSession: false,
+            autoRefreshToken: false,
+            detectSessionInUrl: false
+          }
+        }
+      );
+      return flyerPosSupabaseInstance;
+    } catch (err) {
+      console.warn("Gagal inisialisasi POS Supabase client (flyer):", err);
+      return null;
+    }
+  }
+  return null;
+}
+
+function normalizeFlyerMatchKey(val) {
+  return String(val || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "");
+}
+
+function normalizeFlyerExactName(val) {
+  return String(val || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function isFlyerDefaultImgUrl(url) {
+  const s = String(url || "").trim().toLowerCase();
+  if (!s) return true;
+  return s.includes("unsplash.com/photo-1542838132-92c53300491e") || s.includes("placeholder");
+}
+
+function isFlyerPromoDateActive(startRaw, endRaw, now = new Date()) {
+  const parseBoundary = (raw, isEnd) => {
+    if (!raw) return null;
+    const s = String(raw).trim();
+    if (!s) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+      const dt = new Date(isEnd ? `${s}T23:59:59` : `${s}T00:00:00`);
+      return Number.isNaN(dt.getTime()) ? null : dt.getTime();
+    }
+    const dt = new Date(s);
+    return Number.isNaN(dt.getTime()) ? null : dt.getTime();
+  };
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  const startMs = parseBoundary(startRaw, false);
+  const endMs = parseBoundary(endRaw, true);
+  if (startMs !== null && nowMs < startMs) return false;
+  if (endMs !== null && nowMs > endMs) return false;
+  return true;
+}
+
+function formatFlyerCompactRupiah(num) {
+  const n = Math.max(0, Math.round(Number(num) || 0));
+  if (n <= 0) return "Tanpa Min.";
+  if (n >= 1000000) {
+    const jt = (n / 1000000).toFixed(n % 1000000 === 0 ? 0 : 1).replace(".", ",");
+    return `Rp ${jt}jt`;
+  }
+  if (n >= 1000) {
+    const rb = n % 1000 === 0 ? String(n / 1000) : (n / 1000).toFixed(1).replace(".", ",");
+    return `Rp ${rb}rb`;
+  }
+  return `Rp ${formatFlyerPlainNumber(n)}`;
+}
+
+function buildFlyerCatalogIndex(catalogRows) {
+  const byKey = new Map();
+  const byName = new Map();
+  const push = (map, key, row) => {
+    if (!key) return;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(row);
+  };
+  for (const row of (Array.isArray(catalogRows) ? catalogRows : [])) {
+    if (!row || typeof row !== "object") continue;
+    push(byKey, normalizeFlyerMatchKey(row.barcode), row);
+    push(byKey, normalizeFlyerMatchKey(row.sku), row);
+    push(byName, normalizeFlyerExactName(row.name), row);
+  }
+  return { byKey, byName };
+}
+
+function pickBestFlyerCatalogHit(list) {
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const withRealImg = list.find((r) => !isFlyerDefaultImgUrl(r.image_url || r.imageUrl || r.image));
+  return withRealImg || list[0];
+}
+
+function matchPosItemToCatalogProduct(indexObj, candidates) {
+  if (!indexObj || !candidates) return null;
+  const keys = [candidates.barcode, candidates.base_barcode, candidates.sku]
+    .map(normalizeFlyerMatchKey)
+    .filter(Boolean);
+  for (const k of keys) {
+    const hit = pickBestFlyerCatalogHit(indexObj.byKey.get(k));
+    if (hit) return hit;
+  }
+  const nKey = normalizeFlyerExactName(candidates.product_name || candidates.name);
+  if (nKey) {
+    return pickBestFlyerCatalogHit(indexObj.byName.get(nKey));
+  }
+  return null;
+}
+
+function buildFlyerPosCatalogPromoDetails(basePrice, unitName, rawTiers) {
+  const cleanBase = Number(basePrice) || 0;
+  const cleanUnit = unitName || "Pcs";
+  const now = new Date();
+  const activeTiers = (Array.isArray(rawTiers) ? rawTiers : [])
+    .filter((t) => isFlyerPromoDateActive(t?.start_date, t?.end_date, now))
+    .sort((a, b) => Number(a.min_qty || 0) - Number(b.min_qty || 0));
+
+  if (activeTiers.length === 0) return null;
+
+  const qty1Tiers = activeTiers.filter((t) => Number(t.min_qty || 0) <= 1);
+  if (qty1Tiers.length === 0) return null;
+
+  let primary = qty1Tiers[0];
+  let bestEff = cleanBase;
+  for (const t of qty1Tiers) {
+    const pType = String(t.promo_type || "PRICE_TIER").trim().toUpperCase();
+    let eff = cleanBase;
+    if (pType === "PERCENT_DISCOUNT") {
+      eff = Math.max(0, cleanBase - Math.round((cleanBase * Math.min(100, Math.max(0, Number(t.discount_value || 0)))) / 100));
+    } else if (pType === "FIXED_DISCOUNT") {
+      eff = Math.max(0, cleanBase - Math.min(cleanBase, Math.max(0, Number(t.discount_value || 0))));
+    } else if (pType === "PRICE_TIER") {
+      eff = Math.max(0, Number(t.unit_price || cleanBase));
+    }
+    if (eff < bestEff || pType === "BUY_X_GET_Y") {
+      if (eff < bestEff) bestEff = eff;
+      primary = t;
+    }
+  }
+
+  const pType = String(primary.promo_type || "PRICE_TIER").trim().toUpperCase();
+  if (pType === "PERCENT_DISCOUNT") {
+    const pct = Math.min(99, Math.max(1, Math.round(Number(primary.discount_value || 0))));
+    const discountAmount = Math.round((cleanBase * pct) / 100);
+    return {
+      hasPromo: discountAmount > 0,
+      promoType: "percent",
+      promoValue: pct,
+      finalPrice: Math.max(0, cleanBase - discountAmount),
+      originalPrice: cleanBase,
+      discountAmount,
+      label: `Diskon ${pct}%`,
+      unitName: cleanUnit,
+      source: "pos"
+    };
+  }
+  if (pType === "FIXED_DISCOUNT") {
+    const off = Math.min(cleanBase, Math.max(0, Math.round(Number(primary.discount_value || 0))));
+    return {
+      hasPromo: off > 0,
+      promoType: "nominal",
+      promoValue: off,
+      finalPrice: Math.max(0, cleanBase - off),
+      originalPrice: cleanBase,
+      discountAmount: off,
+      label: `Hemat Rp ${formatFlyerPlainNumber(off)}`,
+      unitName: cleanUnit,
+      source: "pos"
+    };
+  }
+  if (pType === "BUY_X_GET_Y") {
+    const buyQty = Math.max(1, Number(primary.min_qty || 1));
+    const bonusQty = Math.max(1, Number(primary.bonus_qty || 1));
+    const isB1g1 = buyQty === 1 && bonusQty === 1;
+    return {
+      hasPromo: true,
+      promoType: "b1g1",
+      promoValue: bonusQty,
+      finalPrice: cleanBase,
+      originalPrice: cleanBase,
+      discountAmount: 0,
+      label: isB1g1 ? "Buy 1 Get 1" : `Beli ${buyQty} Gratis ${bonusQty}`,
+      unitName: cleanUnit,
+      source: "pos"
+    };
+  }
+  const tierPrice = Math.max(0, Math.round(Number(primary.unit_price || 0)));
+  if (tierPrice > 0 && tierPrice < cleanBase) {
+    const off = cleanBase - tierPrice;
+    return {
+      hasPromo: true,
+      promoType: "nominal",
+      promoValue: off,
+      finalPrice: tierPrice,
+      originalPrice: cleanBase,
+      discountAmount: off,
+      label: `Hemat Rp ${formatFlyerPlainNumber(off)}`,
+      unitName: cleanUnit,
+      source: "pos"
+    };
+  }
+  return null;
+}
+
+function getFlyerProductPromoDetails(product) {
+  if (!product) {
+    return { hasPromo: false, promoType: "none", promoValue: 0, finalPrice: 0, originalPrice: 0, discountAmount: 0, label: "" };
+  }
+  if (product.isTebusMurah && product.tebusMeta) {
+    const tebusPrice = Math.max(0, Math.round(Number(product.tebusMeta.tebusPrice) || 0));
+    const normalPrice = Math.max(tebusPrice, Math.round(Number(product.tebusMeta.normalPrice || product.price) || 0));
+    const discountAmount = Math.max(0, normalPrice - tebusPrice);
+    const minCartTotal = Math.max(0, Math.round(Number(product.tebusMeta.minCartTotal) || 0));
+    const maxQtyPerTx = Math.max(0, Math.round(Number(product.tebusMeta.maxQtyPerTx) || 0));
+    return {
+      hasPromo: true,
+      promoType: "tebus_murah",
+      promoValue: tebusPrice,
+      finalPrice: tebusPrice,
+      originalPrice: normalPrice,
+      discountAmount,
+      minCartTotal,
+      maxQtyPerTx,
+      title: String(product.tebusMeta.title || "").trim(),
+      label: minCartTotal > 0 ? `Tebus Murah (Min. ${formatFlyerCompactRupiah(minCartTotal)})` : "Tebus Murah",
+      source: "pos_tebus"
+    };
+  }
+  if (product.posPromoDetails && product.posPromoDetails.hasPromo) {
+    return product.posPromoDetails;
+  }
+  const promoInfo = typeof parsePromo === "function" ? parsePromo(product.stock) : { promo: null };
+  return typeof getPromoDetails === "function"
+    ? getPromoDetails(product.price, promoInfo.promo)
+    : { hasPromo: false, promoType: "none", finalPrice: Number(product.price) || 0, originalPrice: Number(product.price) || 0, discountAmount: 0, label: "" };
+}
+
+function enrichFlyerCatalogWithPosRows(posRows) {
+  if (!Array.isArray(posRows) || posRows.length === 0 || !Array.isArray(liveSupabaseProducts)) return;
+  const catIndex = buildFlyerCatalogIndex(liveSupabaseProducts);
+  for (const posProd of posRows) {
+    if (!posProd || posProd.is_active === false) continue;
+    const units = Array.isArray(posProd.units) ? posProd.units : [];
+    const baseUnit = units.find((u) => Number(u.conversion_qty || 1) === 1) || units[0] || null;
+    const hit = matchPosItemToCatalogProduct(catIndex, {
+      barcode: baseUnit?.barcode || posProd.base_barcode,
+      base_barcode: posProd.base_barcode,
+      sku: posProd.sku,
+      product_name: posProd.product_name
+    });
+    if (!hit) continue;
+
+    const unitPrice = Number(baseUnit?.selling_price ?? posProd.base_selling_price ?? hit.price) || hit.price;
+    if (unitPrice > 0) hit.price = unitPrice;
+    const unitName = baseUnit?.unit_name || posProd.base_unit_name || hit.unit || "Pcs";
+    const promoDet = buildFlyerPosCatalogPromoDetails(unitPrice, unitName, baseUnit?.price_tiers);
+    hit.posPromoDetails = promoDet || null;
+    if (posProd.sku && !hit.sku) hit.sku = posProd.sku;
+    if (posProd.base_barcode && !hit.barcode) hit.barcode = posProd.base_barcode;
+  }
+}
+
+function getFlyerTebusGroupKey(item) {
+  const minTotal = Number(item?.tebusMeta?.minCartTotal) || 0;
+  const title = String(item?.tebusMeta?.title || "").trim();
+  return `${minTotal}|${title.toLowerCase()}`;
+}
+
+function getFlyerTebusGroupLabel(item) {
+  const minTotal = Number(item?.tebusMeta?.minCartTotal) || 0;
+  const title = String(item?.tebusMeta?.title || "").trim();
+  if (title && minTotal > 0) return `${title} (Min. ${formatFlyerCompactRupiah(minTotal)})`;
+  if (minTotal > 0) return `Min. Belanja Rp ${formatFlyerPlainNumber(minTotal)}`;
+  if (title) return title;
+  return "Promo Tebus Murah";
+}
+
+function syncFlyerTebusUiState() {
+  const statusBadge = document.getElementById("flyerPosTebusStatusBadge");
+  const countBadge = document.getElementById("flyerTebusCountBadge");
+  const groupSelect = document.getElementById("flyerTebusGroupSelect");
+
+  if (countBadge) {
+    countBadge.textContent = String(livePosTebusPromos.length);
+  }
+
+  if (statusBadge) {
+    if (flyerPosTebusRpcMissing) {
+      statusBadge.className = "font-bold text-amber-700 truncate";
+      statusBadge.innerHTML = `<i class="fas fa-exclamation-triangle mr-1"></i> RPC belum aktif — klik <b>SQL RPC POS</b>`;
+    } else if (livePosTebusPromos.length > 0) {
+      statusBadge.className = "font-bold text-emerald-700 truncate";
+      statusBadge.innerHTML = `<i class="fas fa-check-circle mr-1"></i> ${livePosTebusPromos.length} item Tebus Murah aktif dari POS`;
+    } else if (flyerPosLoadedOnce) {
+      statusBadge.className = "font-bold text-slate-500 truncate";
+      statusBadge.textContent = `Terhubung POS (${livePosCatalogRows.length} produk) • 0 Tebus Murah aktif`;
+    } else {
+      statusBadge.className = "font-bold text-slate-500 truncate";
+      statusBadge.textContent = "Memuat data POS...";
+    }
+  }
+
+  if (groupSelect) {
+    const prevVal = groupSelect.value;
+    const groups = new Map();
+    for (const item of livePosTebusPromos) {
+      const key = getFlyerTebusGroupKey(item);
+      if (!groups.has(key)) {
+        groups.set(key, { label: getFlyerTebusGroupLabel(item), count: 0 });
+      }
+      groups.get(key).count += 1;
+    }
+
+    if (groups.size > 1) {
+      groupSelect.innerHTML =
+        `<option value="__all__">Semua Promo Tebus Murah (${livePosTebusPromos.length} item)</option>` +
+        Array.from(groups.entries())
+          .map(([k, info]) => `<option value="${escapeFlyerHtml(k)}">${escapeFlyerHtml(info.label)} (${info.count})</option>`)
+          .join("");
+      if (prevVal && Array.from(groupSelect.options).some((o) => o.value === prevVal)) {
+        groupSelect.value = prevVal;
+      }
+      groupSelect.classList.remove("hidden");
+    } else {
+      groupSelect.classList.add("hidden");
+      groupSelect.innerHTML = `<option value="__all__">Semua Promo Tebus Murah</option>`;
+    }
+  }
+}
+
+async function fetchFlyerPosLiveFeeds() {
+  const posClient = getFlyerPosSupabaseClient();
+  if (!posClient) return;
+
+  const statusBadge = document.getElementById("flyerPosTebusStatusBadge");
+  if (statusBadge) {
+    statusBadge.className = "font-bold text-slate-500 truncate";
+    statusBadge.innerHTML = `<i class="fas fa-spinner fa-spin mr-1"></i> Sinkronisasi POS CAB-01...`;
+  }
+
+  const [catRes, tebusRes] = await Promise.allSettled([
+    posClient.rpc("wp_rpc_public_catalog_list", { p_branch_code: FLYER_POS_BRANCH_CODE }),
+    posClient.rpc("wp_rpc_public_tebus_murah_list", { p_branch_code: FLYER_POS_BRANCH_CODE })
+  ]);
+
+  if (catRes.status === "fulfilled" && !catRes.value.error && Array.isArray(catRes.value.data)) {
+    livePosCatalogRows = catRes.value.data;
+    enrichFlyerCatalogWithPosRows(livePosCatalogRows);
+  } else if (catRes.status === "fulfilled" && catRes.value.error) {
+    console.warn("Gagal memuat catalog live POS:", catRes.value.error);
+  }
+
+  const posByKey = new Map();
+  const posByName = new Map();
+  for (const r of livePosCatalogRows) {
+    if (!r || typeof r !== "object") continue;
+    const bcKey = normalizeFlyerMatchKey(r.base_barcode);
+    const skuKey = normalizeFlyerMatchKey(r.sku);
+    const nmKey = normalizeFlyerExactName(r.product_name);
+    if (bcKey && !posByKey.has(bcKey)) posByKey.set(bcKey, r);
+    if (skuKey && !posByKey.has(skuKey)) posByKey.set(skuKey, r);
+    if (nmKey && !posByName.has(nmKey)) posByName.set(nmKey, r);
+    if (Array.isArray(r.units)) {
+      for (const u of r.units) {
+        const uBc = normalizeFlyerMatchKey(u?.barcode);
+        if (uBc && !posByKey.has(uBc)) posByKey.set(uBc, r);
+      }
+    }
+  }
+
+  if (tebusRes.status === "fulfilled") {
+    const { data, error } = tebusRes.value;
+    if (error) {
+      const msg = String(error.message || "");
+      const code = String(error.code || "");
+      flyerPosTebusRpcMissing = code === "PGRST202" || /could not find the function|does not exist/i.test(msg);
+      livePosTebusPromos = [];
+      console.warn("Info RPC Tebus Murah POS:", error);
+    } else {
+      flyerPosTebusRpcMissing = false;
+      const rows = Array.isArray(data) ? data : [];
+      const catIndex = buildFlyerCatalogIndex(liveSupabaseProducts);
+      const now = new Date();
+
+      livePosTebusPromos = rows
+        .filter((row) => row && row.is_active !== false && isFlyerPromoDateActive(row.start_date, row.end_date, now))
+        .map((row) => {
+          const bcKey = normalizeFlyerMatchKey(row.barcode);
+          const baseBcKey = normalizeFlyerMatchKey(row.base_barcode);
+          const skuKey = normalizeFlyerMatchKey(row.sku);
+          const nameKey = normalizeFlyerExactName(row.product_name);
+          const matchedPos =
+            (bcKey && posByKey.get(bcKey)) ||
+            (baseBcKey && posByKey.get(baseBcKey)) ||
+            (skuKey && posByKey.get(skuKey)) ||
+            (nameKey && posByName.get(nameKey)) ||
+            null;
+
+          let matchedPosUnit = null;
+          if (matchedPos && Array.isArray(matchedPos.units)) {
+            const targetUnitName = normalizeFlyerExactName(row.unit_name);
+            matchedPosUnit =
+              matchedPos.units.find((u) => bcKey && normalizeFlyerMatchKey(u?.barcode) === bcKey) ||
+              matchedPos.units.find((u) => targetUnitName && normalizeFlyerExactName(u?.unit_name) === targetUnitName) ||
+              matchedPos.units.find((u) => Number(u?.conversion_qty || 1) === 1) ||
+              matchedPos.units[0] ||
+              null;
+          }
+
+          const matchedCat = matchPosItemToCatalogProduct(catIndex, {
+            barcode: row.barcode || matchedPosUnit?.barcode,
+            base_barcode: row.base_barcode || matchedPos?.base_barcode,
+            sku: row.sku || matchedPos?.sku,
+            product_name: row.product_name || matchedPos?.product_name
+          });
+
+          const tebusPrice = Math.max(0, Math.round(Number(row.tebus_price) || 0));
+          const normalPrice = Math.max(
+            0,
+            Math.round(
+              Number(matchedPosUnit?.selling_price) ||
+              Number(matchedPos?.base_selling_price) ||
+              Number(row.normal_price) ||
+              Number(matchedCat?.price) ||
+              tebusPrice
+            )
+          );
+
+          return {
+            id: `tebus_${row.id}`,
+            catalogProductId: matchedCat?.id ?? null,
+            name: matchedCat?.name || row.product_name || matchedPos?.product_name || row.title || "Produk Tebus Murah",
+            price: normalPrice > 0 ? normalPrice : tebusPrice,
+            unit: row.unit_name || matchedPosUnit?.unit_name || matchedPos?.base_unit_name || matchedCat?.unit || "Pcs",
+            category: matchedCat?.category || row.category_name || matchedPos?.category_name || "Tebus Murah",
+            barcode: row.barcode || row.base_barcode || matchedPos?.base_barcode || matchedCat?.barcode || "",
+            image_url: matchedCat?.image_url || matchedCat?.imageUrl || DEFAULT_TEBUS_PLACEHOLDER_IMG,
+            stock: "Ready",
+            isTebusMurah: true,
+            tebusMeta: {
+              promoId: row.id,
+              title: String(row.title || "").trim(),
+              minCartTotal: Math.max(0, Math.round(Number(row.min_cart_total) || 0)),
+              tebusPrice,
+              normalPrice: normalPrice > 0 ? normalPrice : tebusPrice,
+              maxQtyPerTx: Math.max(0, Math.round(Number(row.max_qty_per_tx) || 0)),
+              startDate: row.start_date || "",
+              endDate: row.end_date || ""
+            }
+          };
+        });
+    }
+  } else {
+    livePosTebusPromos = [];
+    console.warn("Gagal request RPC Tebus Murah POS:", tebusRes.reason);
+  }
+
+  flyerPosLoadedOnce = true;
+  syncFlyerTebusUiState();
+}
+
+async function refreshFlyerPosData(showToast = false, autoApplyTebus = false) {
+  await fetchFlyerPosLiveFeeds();
+  if (autoApplyTebus) {
+    if (flyerPosTebusRpcMissing) {
+      if (showToast && typeof showAdminToast === "function") {
+        showAdminToast("RPC wp_rpc_public_tebus_murah_list belum ditemukan di Supabase POS.", "error");
+      }
+      return;
+    }
+    if (livePosTebusPromos.length > 0) {
+      applyFlyerPreset("tebus_murah");
+      return;
+    }
+  }
+  renderFlyerBoard();
+  if (showToast && typeof showAdminToast === "function") {
+    if (flyerPosTebusRpcMissing) {
+      showAdminToast("RPC Tebus Murah belum aktif di Supabase POS. Klik tombol SQL RPC POS.", "warning");
+    } else {
+      showAdminToast(`POS CAB-01 tersinkron! (${livePosTebusPromos.length} item Tebus Murah aktif)`, "success");
+    }
   }
 }
 
@@ -1321,7 +1834,7 @@ function updateFlyerLayoutButtonsActive() {
 }
 
 function isProductActivePromoForFlyer(p) {
-  return typeof parsePromo === "function" ? !!parsePromo(p.stock).promo : String(p.stock || "").includes("[PROMO:");
+  return getFlyerProductPromoDetails(p).hasPromo;
 }
 
 function fillMissingFlyerSlots(needed) {
@@ -1640,6 +2153,85 @@ function resetFlyerCustomBg() {
 }
 
 function applyFlyerPreset(mode, pageDelta = 0, preserveTransforms = false) {
+  if (mode === "tebus_murah") {
+    if (flyerPosTebusRpcMissing) {
+      openFlyerTebusSqlModal();
+      if (typeof showAdminToast === "function") {
+        showAdminToast("Jalankan SQL RPC 1× di Supabase POS untuk menarik data Tebus Murah live.", "warning");
+      }
+      return;
+    }
+    if (!Array.isArray(livePosTebusPromos) || livePosTebusPromos.length === 0) {
+      if (typeof showAdminToast === "function") {
+        showAdminToast("Belum ada promo Tebus Murah yang aktif di POS CAB-01 saat ini.", "warning");
+      }
+      return;
+    }
+
+    const groupVal = document.getElementById("flyerTebusGroupSelect")?.value || "__all__";
+    const items = groupVal === "__all__"
+      ? livePosTebusPromos
+      : livePosTebusPromos.filter((item) => getFlyerTebusGroupKey(item) === groupVal);
+
+    if (items.length === 0) {
+      if (typeof showAdminToast === "function") {
+        showAdminToast("Tidak ada item pada grup Tebus Murah yang dipilih.", "warning");
+      }
+      return;
+    }
+
+    // Auto-fit layout slot count on vertical / square canvas modes so no empty cards remain
+    const canvasSpec = getActiveCanvasSpec();
+    const fitCount = Math.min(20, Math.max(1, items.length));
+    if (!canvasSpec.isLandscape) {
+      if (canvasSpec.layoutGroup === "ig_post") {
+        const pick = fitCount <= 1 ? "ig_post_1" : fitCount <= 4 ? "ig_post_4" : fitCount <= 6 ? "ig_post_6" : fitCount <= 9 ? "ig_post_9" : `smart_${fitCount}`;
+        flyerConfig.layoutMode = pick;
+      } else if (canvasSpec.layoutGroup === "ig_reels") {
+        const pick = fitCount <= 5 ? "reels_bento_5" : fitCount <= 6 ? "reels_grid_6" : fitCount <= 9 ? "reels_grid_9" : fitCount <= 12 ? "reels_grid_12" : `smart_${fitCount}`;
+        flyerConfig.layoutMode = pick;
+      } else {
+        flyerConfig.layoutMode = `smart_${fitCount}`;
+      }
+    }
+
+    const targetSlotCount = getActiveLayoutSpec().slotCount;
+    for (let i = 0; i < 20; i++) {
+      flyerSlots[i] = i < targetSlotCount ? (items[i] || null) : null;
+      if (!preserveTransforms) {
+        flyerPhotoTransforms[i] = null;
+      }
+    }
+    if (!preserveTransforms) {
+      saveFlyerPhotoTransforms();
+    }
+
+    // Auto-update Hybrid Header tagline & min-spend period badge
+    const uniqueMins = new Set(items.map((it) => Number(it.tebusMeta?.minCartTotal) || 0));
+    const uniqueTitles = new Set(items.map((it) => String(it.tebusMeta?.title || "").trim()).filter(Boolean));
+    flyerConfig.headerTagline = "PROMO TEBUS MURAH";
+    if (uniqueMins.size === 1) {
+      const minVal = Array.from(uniqueMins)[0];
+      flyerConfig.headerPeriod = minVal > 0
+        ? `MIN. BELANJA RP ${formatFlyerPlainNumber(minVal)}`
+        : "SPESIAL TEBUS MURAH";
+    } else if (uniqueTitles.size === 1) {
+      flyerConfig.headerPeriod = Array.from(uniqueTitles)[0].toUpperCase();
+    } else {
+      flyerConfig.headerPeriod = "SPESIAL TEBUS MURAH";
+    }
+
+    syncFlyerControlInputs();
+    saveFlyerConfigState();
+    applyFlyerVisualSettings();
+    renderFlyerBoard();
+
+    if (typeof showAdminToast === "function") {
+      showAdminToast(`Berhasil memuat ${Math.min(items.length, targetSlotCount)} produk Tebus Murah live dari POS!`, "success");
+    }
+    return;
+  }
+
   if (!Array.isArray(liveSupabaseProducts) || liveSupabaseProducts.length === 0) {
     renderFlyerBoard();
     return;
@@ -1867,7 +2459,7 @@ function resolveFlyerSlotBadgeStyle(promoDetails, slotIndex) {
     return Object.prototype.hasOwnProperty.call(FLYER_BADGE_STYLES, chosen) ? chosen : "starburst";
   }
   const layoutSpec = getActiveLayoutSpec();
-  if (promoDetails && promoDetails.promoType === "b1g1") {
+  if (promoDetails && (promoDetails.promoType === "b1g1" || promoDetails.promoType === "tebus_murah")) {
     return slotIndex % 2 === 0 ? "rosette_seal" : "neon_pill";
   }
   if (layoutSpec && layoutSpec.wideSlots && layoutSpec.wideSlots.has(slotIndex)) {
@@ -1886,7 +2478,12 @@ function buildFlyerStarburstHtml(promoDetails, slotIndex) {
   let stroke = theme.stroke;
   let textHtml = "";
 
-  if (promoDetails.promoType === "b1g1") {
+  if (promoDetails.promoType === "tebus_murah") {
+    fill1 = "#f59e0b";
+    fill2 = "#dc2626";
+    stroke = "#fef08a";
+    textHtml = `<span class="sm-flyer-sb-top">TEBUS</span><span class="sm-flyer-sb-big-sm">MURAH</span>`;
+  } else if (promoDetails.promoType === "b1g1") {
     fill1 = "#fbbf24";
     fill2 = "#d97706";
     stroke = "#ffffff";
@@ -1972,10 +2569,8 @@ function buildFlyerCellHtml(product, slotIndex, isWide) {
     `;
   }
 
-  const promoInfo = typeof parsePromo === "function" ? parsePromo(product.stock) : { promo: null };
-  const details = typeof getPromoDetails === "function"
-    ? getPromoDetails(product.price, promoInfo.promo)
-    : { hasPromo: false, promoType: "none", finalPrice: Number(product.price) || 0, originalPrice: Number(product.price) || 0, discountAmount: 0 };
+  const details = getFlyerProductPromoDetails(product);
+  const isTebus = details.promoType === "tebus_murah";
 
   const { brand, desc } = splitFlyerProductName(product.name);
   const rawImg = typeof formatGoogleDriveImageUrl === "function"
@@ -1985,22 +2580,28 @@ function buildFlyerCellHtml(product, slotIndex, isWide) {
   const unitLabel = unitRaw.charAt(0).toUpperCase() + unitRaw.slice(1).toLowerCase();
 
   const starburstHtml = buildFlyerStarburstHtml(details, slotIndex);
-  const b1g1PillHtml = details.promoType === "b1g1"
-    ? `<div class="sm-flyer-b1g1-pill"><span>Beli 1</span><b>Gratis 1</b></div>`
-    : "";
+  const topPillHtml = isTebus
+    ? (details.minCartTotal > 0
+      ? `<div class="sm-flyer-tebus-pill"><span>Min. Belanja</span><b>${escapeFlyerHtml(formatFlyerCompactRupiah(details.minCartTotal))}</b></div>`
+      : `<div class="sm-flyer-tebus-pill"><span>Spesial</span><b>Tebus Murah</b></div>`)
+    : details.promoType === "b1g1"
+      ? `<div class="sm-flyer-b1g1-pill"><span>Beli 1</span><b>Gratis 1</b></div>`
+      : "";
+  const pbTopLeftLabel = isTebus ? `Tebus • ${unitLabel}` : unitLabel;
   const oldPriceHtml = details.hasPromo && details.finalPrice < details.originalPrice
     ? `<span class="sm-flyer-old-p">${formatFlyerPlainNumber(details.originalPrice)}</span>`
     : `<span class="sm-flyer-old-p-normal">Spesial</span>`;
 
   const t = getFlyerSlotTransform(slotIndex);
   const selectedCls = flyerSelectedSlotIndex === slotIndex ? "is-selected" : "";
+  const tebusCls = isTebus ? "is-tebus-murah" : "";
   const customBadgeHtml = isFlyerTransformCustomized(t)
     ? `<span id="smFlyerPhotoBadge_${slotIndex}" class="sm-flyer-photo-badge">${t.scale}%</span>`
     : `<span id="smFlyerPhotoBadge_${slotIndex}" class="sm-flyer-photo-badge hidden">100%</span>`;
 
   return `
     <div id="smFlyerCell_${slotIndex}" data-flyer-slot="${slotIndex}" data-has-product="1" ondblclick="openFlyerSlotPicker(${slotIndex})"
-      class="sm-flyer-cell ${wideCls} ${selectedCls}" title="Klik untuk edit foto • Klik 2× untuk ganti produk Slot #${slotIndex + 1}">
+      class="sm-flyer-cell ${wideCls} ${selectedCls} ${tebusCls}" title="Klik untuk edit foto • Klik 2× untuk ganti produk Slot #${slotIndex + 1}">
       ${customBadgeHtml}
       <div class="sm-flyer-slot-actions">
         <button type="button" class="sm-flyer-slot-action-btn" onclick="event.stopPropagation(); openFlyerSlotPicker(${slotIndex})" title="Ganti produk Slot #${slotIndex + 1}">
@@ -2029,10 +2630,10 @@ function buildFlyerCellHtml(product, slotIndex, isWide) {
         </div>
       </div>
       <div class="sm-flyer-cell-bottom">
-        ${b1g1PillHtml}
+        ${topPillHtml}
         <div class="sm-flyer-price-box">
           <div class="sm-flyer-pb-top">
-            <span>${escapeFlyerHtml(unitLabel)}</span>
+            <span>${escapeFlyerHtml(pbTopLeftLabel)}</span>
             ${oldPriceHtml}
           </div>
           <div class="sm-flyer-pb-bot">
@@ -2125,6 +2726,7 @@ function openFlyerSlotPicker(slotIndex) {
   const titleEl = document.getElementById("flyerSlotPickerTitle");
   const searchEl = document.getElementById("flyerSlotPickerSearch");
   const promoOnlyEl = document.getElementById("flyerSlotPickerPromoOnly");
+  const tebusOnlyEl = document.getElementById("flyerSlotPickerTebusOnly");
   const layoutSpec = getActiveLayoutSpec();
 
   if (titleEl) {
@@ -2133,6 +2735,7 @@ function openFlyerSlotPicker(slotIndex) {
   }
   if (searchEl) searchEl.value = "";
   if (promoOnlyEl) promoOnlyEl.checked = false;
+  if (tebusOnlyEl) tebusOnlyEl.checked = false;
 
   filterFlyerSlotPicker();
 
@@ -2158,49 +2761,58 @@ function filterFlyerSlotPicker() {
 
   const q = (document.getElementById("flyerSlotPickerSearch")?.value || "").trim().toLowerCase();
   const promoOnly = !!document.getElementById("flyerSlotPickerPromoOnly")?.checked;
+  const tebusOnly = !!document.getElementById("flyerSlotPickerTebusOnly")?.checked;
 
-  let filtered = Array.isArray(liveSupabaseProducts) ? liveSupabaseProducts : [];
-  if (promoOnly) {
+  const tebusList = Array.isArray(livePosTebusPromos) ? livePosTebusPromos : [];
+  const catList = Array.isArray(liveSupabaseProducts) ? liveSupabaseProducts : [];
+
+  let filtered = tebusOnly
+    ? [...tebusList]
+    : [...tebusList, ...catList];
+
+  if (promoOnly && !tebusOnly) {
     filtered = filtered.filter((p) => isProductActivePromoForFlyer(p));
   }
   if (q) {
     filtered = filtered.filter((p) =>
       String(p.name || "").toLowerCase().includes(q) ||
-      String(p.category || "").toLowerCase().includes(q)
+      String(p.category || "").toLowerCase().includes(q) ||
+      String(p.barcode || "").toLowerCase().includes(q)
     );
   }
 
   const shown = filtered.slice(0, 60);
   if (shown.length === 0) {
-    listEl.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">Tidak ada produk yang cocok.</div>`;
+    listEl.innerHTML = tebusOnly && flyerPosTebusRpcMissing
+      ? `<div class="text-center py-8 text-xs text-amber-700 font-bold">RPC Tebus Murah belum aktif di Supabase POS.<br><button type="button" onclick="closeFlyerSlotPicker(); openFlyerTebusSqlModal();" class="mt-2 px-3 py-1.5 bg-amber-500 text-white rounded-lg text-[11px] font-extrabold">Buka SQL RPC POS</button></div>`
+      : `<div class="text-center py-8 text-xs text-slate-400">Tidak ada produk yang cocok.</div>`;
     return;
   }
 
   listEl.innerHTML = shown.map((p) => {
-    const promoInfo = typeof parsePromo === "function" ? parsePromo(p.stock) : { promo: null };
-    const details = typeof getPromoDetails === "function"
-      ? getPromoDetails(p.price, promoInfo.promo)
-      : { hasPromo: false, finalPrice: p.price, label: "" };
+    const details = getFlyerProductPromoDetails(p);
     const imgUrl = typeof formatGoogleDriveImageUrl === "function"
       ? formatGoogleDriveImageUrl(p.image_url || p.imageUrl || "")
       : (p.image_url || "");
-    const badgeHtml = details.hasPromo
-      ? `<span class="bg-pink-100 text-[#e043a5] text-[10px] font-black px-2 py-0.5 rounded-full">${escapeFlyerHtml(details.label)}</span>`
-      : "";
+    const badgeHtml = details.promoType === "tebus_murah"
+      ? `<span class="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black px-2 py-0.5 rounded-full">${escapeFlyerHtml(details.label)}</span>`
+      : details.hasPromo
+        ? `<span class="bg-pink-100 text-[#e043a5] text-[10px] font-black px-2 py-0.5 rounded-full">${escapeFlyerHtml(details.label)}</span>`
+        : "";
 
     return `
       <button type="button" onclick="assignProductToFlyerSlot('${escapeFlyerHtml(String(p.id))}')"
-        class="w-full p-2 rounded-xl border border-slate-200 hover:border-[#38b6ff] hover:bg-sky-50/60 transition flex items-center gap-3 text-left">
+        class="w-full p-2 rounded-xl border ${details.promoType === "tebus_murah" ? "border-amber-200 bg-amber-50/30" : "border-slate-200"} hover:border-[#38b6ff] hover:bg-sky-50/60 transition flex items-center gap-3 text-left">
         <img src="${escapeFlyerHtml(imgUrl)}" alt="" class="w-11 h-11 rounded-lg object-contain bg-white border border-slate-100 shrink-0">
         <div class="min-w-0 flex-1">
           <div class="font-bold text-slate-800 text-xs truncate">${escapeFlyerHtml(p.name)}</div>
-          <div class="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+          <div class="text-[11px] text-slate-500 flex items-center flex-wrap gap-1.5 mt-0.5">
             <span>${escapeFlyerHtml(p.category || "-")}</span>
-            <span class="font-extrabold text-[#0077d6]">Rp ${formatFlyerPlainNumber(details.finalPrice)}</span>
+            <span class="font-extrabold ${details.promoType === "tebus_murah" ? "text-rose-600" : "text-[#0077d6]"}">Rp ${formatFlyerPlainNumber(details.finalPrice)}</span>
             ${badgeHtml}
           </div>
         </div>
-        <span class="px-2.5 py-1 bg-[#0077d6] text-white rounded-lg text-[10px] font-bold shrink-0">Pilih</span>
+        <span class="px-2.5 py-1 ${details.promoType === "tebus_murah" ? "bg-amber-500" : "bg-[#0077d6]"} text-white rounded-lg text-[10px] font-bold shrink-0">Pilih</span>
       </button>
     `;
   }).join("");
@@ -2208,7 +2820,9 @@ function filterFlyerSlotPicker() {
 
 function assignProductToFlyerSlot(productId) {
   if (flyerActiveSlotIndex === null) return;
-  const prod = liveSupabaseProducts.find((p) => String(p.id) === String(productId));
+  const prod =
+    livePosTebusPromos.find((p) => String(p.id) === String(productId)) ||
+    liveSupabaseProducts.find((p) => String(p.id) === String(productId));
   if (!prod) return;
 
   const targetIdx = flyerActiveSlotIndex;
@@ -3656,6 +4270,218 @@ function copyFlyerEdgeFunctionCode() {
   const onCopied = () => {
     if (typeof showAdminToast === "function") {
       showAdminToast("Kode Edge Function index.ts berhasil disalin!", "success");
+    }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(textToCopy).then(onCopied).catch(() => {
+      if (typeof fallbackCopyText === "function") fallbackCopyText(textToCopy);
+    });
+  } else if (typeof fallbackCopyText === "function") {
+    fallbackCopyText(textToCopy);
+  }
+}
+
+const POS_TEBUS_MURAH_RPC_SQL = `-- ==============================================================================
+-- SHINEMART POS RPC: public.wp_rpc_public_tebus_murah_list
+-- Jalankan 1x di SQL Editor Supabase POS (sspafsuypniwbzzbvlfq)
+-- Tujuan: Mengembalikan daftar promo Tebus Murah aktif secara READ-ONLY
+--         untuk fitur Cetak Flyer A4 / IG Post / IG Reels di Admin Katalog.
+-- ==============================================================================
+
+CREATE OR REPLACE FUNCTION public.wp_rpc_public_tebus_murah_list(
+  p_branch_code text DEFAULT 'CAB-01'
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_prod_rel text;
+  v_unit_rel text;
+  v_unit_join text := 'LEFT JOIN (SELECT NULL::text AS id) u ON false';
+  v_prod_join text := 'LEFT JOIN (SELECT NULL::text AS id) p ON false';
+  v_sql text;
+  v_result jsonb := '[]'::jsonb;
+BEGIN
+  -- 1. Deteksi otomatis tabel produk yang direferensikan foreign key product_id
+  SELECT format('%I.%I', n.nspname, c.relname)
+    INTO v_prod_rel
+  FROM pg_constraint con
+  JOIN pg_attribute att
+    ON att.attrelid = con.conrelid
+   AND att.attnum = con.conkey[1]
+  JOIN pg_class c
+    ON c.oid = con.confrelid
+  JOIN pg_namespace n
+    ON n.oid = c.relnamespace
+  WHERE con.conrelid = 'public.wp_tebus_murah_promos'::regclass
+    AND con.contype = 'f'
+    AND att.attname = 'product_id'
+  LIMIT 1;
+
+  IF v_prod_rel IS NULL THEN
+    IF to_regclass('public.wp_products') IS NOT NULL THEN
+      v_prod_rel := 'public.wp_products';
+    ELSIF to_regclass('public.products') IS NOT NULL THEN
+      v_prod_rel := 'public.products';
+    END IF;
+  END IF;
+
+  -- 2. Deteksi otomatis tabel satuan produk yang direferensikan foreign key product_unit_id
+  SELECT format('%I.%I', n.nspname, c.relname)
+    INTO v_unit_rel
+  FROM pg_constraint con
+  JOIN pg_attribute att
+    ON att.attrelid = con.conrelid
+   AND att.attnum = con.conkey[1]
+  JOIN pg_class c
+    ON c.oid = con.confrelid
+  JOIN pg_namespace n
+    ON n.oid = c.relnamespace
+  WHERE con.conrelid = 'public.wp_tebus_murah_promos'::regclass
+    AND con.contype = 'f'
+    AND att.attname = 'product_unit_id'
+  LIMIT 1;
+
+  IF v_unit_rel IS NULL THEN
+    IF to_regclass('public.wp_product_units') IS NOT NULL THEN
+      v_unit_rel := 'public.wp_product_units';
+    ELSIF to_regclass('public.product_units') IS NOT NULL THEN
+      v_unit_rel := 'public.product_units';
+    END IF;
+  END IF;
+
+  IF v_prod_rel IS NOT NULL THEN
+    v_prod_join := format('LEFT JOIN %s p ON p.id::text = tm.product_id::text', v_prod_rel);
+  END IF;
+
+  IF v_unit_rel IS NOT NULL THEN
+    v_unit_join := format('LEFT JOIN %s u ON u.id::text = tm.product_unit_id::text', v_unit_rel);
+  END IF;
+
+  -- 3. Ambil data Tebus Murah aktif + metadata produk/satuan secara fleksibel (via to_jsonb)
+  v_sql := format($q$
+    SELECT coalesce(jsonb_agg(item_obj), '[]'::jsonb)
+    FROM (
+      SELECT jsonb_build_object(
+        'id', tm.id,
+        'branch_code', tm.branch_code,
+        'title', coalesce(tm.title, ''),
+        'min_cart_total', coalesce(tm.min_cart_total, 0),
+        'product_id', tm.product_id,
+        'product_unit_id', tm.product_unit_id,
+        'tebus_price', coalesce(tm.tebus_price, 0),
+        'max_qty_per_tx', coalesce(tm.max_qty_per_tx, 0),
+        'start_date', tm.start_date,
+        'end_date', tm.end_date,
+        'is_active', coalesce(tm.is_active, true),
+        'created_at', tm.created_at,
+        'updated_at', tm.updated_at,
+        'sku', coalesce(
+          nullif(trim(pj->>'sku'), ''),
+          nullif(trim(pj->>'code'), ''),
+          nullif(trim(pj->>'product_code'), ''),
+          ''
+        ),
+        'product_name', coalesce(
+          nullif(trim(pj->>'product_name'), ''),
+          nullif(trim(pj->>'name'), ''),
+          nullif(trim(tm.title), ''),
+          'Produk Tebus Murah'
+        ),
+        'barcode', coalesce(
+          nullif(trim(uj->>'barcode'), ''),
+          nullif(trim(pj->>'base_barcode'), ''),
+          nullif(trim(pj->>'barcode'), ''),
+          ''
+        ),
+        'base_barcode', coalesce(
+          nullif(trim(pj->>'base_barcode'), ''),
+          nullif(trim(pj->>'barcode'), ''),
+          nullif(trim(uj->>'barcode'), ''),
+          ''
+        ),
+        'unit_name', coalesce(
+          nullif(trim(uj->>'unit_name'), ''),
+          nullif(trim(uj->>'name'), ''),
+          nullif(trim(pj->>'base_unit_name'), ''),
+          nullif(trim(pj->>'unit_name'), ''),
+          nullif(trim(pj->>'unit'), ''),
+          'Pcs'
+        ),
+        'normal_price', coalesce(
+          CASE WHEN (uj->>'selling_price') ~ '^[0-9]+(\\.[0-9]+)?$' THEN (uj->>'selling_price')::numeric END,
+          CASE WHEN (uj->>'price') ~ '^[0-9]+(\\.[0-9]+)?$' THEN (uj->>'price')::numeric END,
+          CASE WHEN (pj->>'base_selling_price') ~ '^[0-9]+(\\.[0-9]+)?$' THEN (pj->>'base_selling_price')::numeric END,
+          CASE WHEN (pj->>'selling_price') ~ '^[0-9]+(\\.[0-9]+)?$' THEN (pj->>'selling_price')::numeric END,
+          CASE WHEN (pj->>'price') ~ '^[0-9]+(\\.[0-9]+)?$' THEN (pj->>'price')::numeric END,
+          0
+        ),
+        'category_name', coalesce(
+          nullif(trim(pj->>'category_name'), ''),
+          nullif(trim(pj->>'category'), ''),
+          ''
+        )
+      ) AS item_obj
+      FROM public.wp_tebus_murah_promos tm
+      %s
+      %s
+      CROSS JOIN LATERAL (SELECT coalesce(to_jsonb(p), '{}'::jsonb) AS pj) p_json
+      CROSS JOIN LATERAL (SELECT coalesce(to_jsonb(u), '{}'::jsonb) AS uj) u_json
+      WHERE coalesce(tm.is_active, true) = true
+        AND (
+          $1 IS NULL
+          OR trim($1) = ''
+          OR tm.branch_code IS NULL
+          OR trim(tm.branch_code) = ''
+          OR upper(trim(tm.branch_code)) = upper(trim($1))
+          OR upper(trim(tm.branch_code)) = 'ALL'
+        )
+        AND (
+          tm.end_date IS NULL
+          OR tm.end_date::timestamptz >= now() - interval '1 day'
+        )
+      ORDER BY coalesce(tm.min_cart_total, 0) ASC,
+               coalesce(tm.tebus_price, 0) ASC,
+               tm.created_at DESC
+    ) sub;
+  $q$, v_prod_join, v_unit_join);
+
+  EXECUTE v_sql INTO v_result USING p_branch_code;
+  RETURN coalesce(v_result, '[]'::jsonb);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.wp_rpc_public_tebus_murah_list(text) TO anon, authenticated, service_role;
+
+NOTIFY pgrst, 'reload schema';`;
+
+function openFlyerTebusSqlModal() {
+  const modal = document.getElementById("flyerTebusSqlModal");
+  const codeEl = document.getElementById("flyerTebusSqlCodePreview");
+  if (codeEl) {
+    codeEl.textContent = POS_TEBUS_MURAH_RPC_SQL;
+  }
+  if (modal) {
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  }
+}
+
+function closeFlyerTebusSqlModal() {
+  const modal = document.getElementById("flyerTebusSqlModal");
+  if (modal) {
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+}
+
+function copyFlyerTebusSqlCode() {
+  const textToCopy = POS_TEBUS_MURAH_RPC_SQL;
+  const onCopied = () => {
+    if (typeof showAdminToast === "function") {
+      showAdminToast("SQL RPC Tebus Murah POS berhasil disalin!", "success");
     }
   };
   if (navigator.clipboard && navigator.clipboard.writeText) {
