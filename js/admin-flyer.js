@@ -1413,6 +1413,7 @@ async function fetchFlyerPosLiveFeeds() {
 
   flyerPosLoadedOnce = true;
   syncFlyerTebusUiState();
+  populateFlyerCategoryDropdown();
 }
 
 async function refreshFlyerPosData(showToast = false, autoApplyTebus = false) {
@@ -1445,17 +1446,30 @@ function populateFlyerCategoryDropdown() {
 
   const currentVal = select.value;
   const catMap = new Map();
+  let totalPromos = 0;
+
   liveSupabaseProducts.forEach((p) => {
     const raw = String(p.category || "Lainnya").trim();
     const key = raw.toLowerCase();
+    const isPromo = isProductActivePromoForFlyer(p);
+    if (isPromo) totalPromos += 1;
+
     if (!catMap.has(key)) {
-      catMap.set(key, raw);
+      catMap.set(key, { label: raw, promoCount: isPromo ? 1 : 0 });
+    } else if (isPromo) {
+      catMap.get(key).promoCount += 1;
     }
   });
 
-  const sorted = Array.from(catMap.entries()).sort((a, b) => a[1].localeCompare(b[1]));
-  select.innerHTML = `<option value="__all__">Semua Kategori (${liveSupabaseProducts.length})</option>` +
-    sorted.map(([key, label]) => `<option value="${escapeFlyerHtml(key)}">${escapeFlyerHtml(label)}</option>`).join("");
+  const sorted = Array.from(catMap.entries()).sort((a, b) => a[1].label.localeCompare(b[1].label));
+  const allLabel = totalPromos > 0
+    ? `Semua Kategori (${liveSupabaseProducts.length} • ${totalPromos} promo)`
+    : `Semua Kategori (${liveSupabaseProducts.length})`;
+  select.innerHTML = `<option value="__all__">${escapeFlyerHtml(allLabel)}</option>` +
+    sorted.map(([key, info]) => {
+      const optLabel = info.promoCount > 0 ? `${info.label} (${info.promoCount} promo)` : info.label;
+      return `<option value="${escapeFlyerHtml(key)}">${escapeFlyerHtml(optLabel)}</option>`;
+    }).join("");
 
   if (currentVal && Array.from(select.options).some((o) => o.value === currentVal)) {
     select.value = currentVal;
@@ -1837,12 +1851,69 @@ function isProductActivePromoForFlyer(p) {
   return getFlyerProductPromoDetails(p).hasPromo;
 }
 
+function getFlyerEffectiveDiscountPercent(product) {
+  const det = getFlyerProductPromoDetails(product);
+  if (!det || !det.hasPromo) return 0;
+
+  if (det.promoType === "percent") {
+    const directPct = Number(det.promoValue) || 0;
+    if (directPct > 0) return directPct;
+    return det.originalPrice > 0 ? (Number(det.discountAmount) / Number(det.originalPrice)) * 100 : 0;
+  }
+
+  if (det.promoType === "b1g1") {
+    const match = String(det.label || "").match(/beli\s*(\d+)\s*gratis\s*(\d+)/i);
+    if (match) {
+      const buyQty = Math.max(1, Number(match[1]) || 1);
+      const bonusQty = Math.max(1, Number(match[2]) || 1);
+      return (bonusQty / (buyQty + bonusQty)) * 100;
+    }
+    return 50;
+  }
+
+  const orig = Number(det.originalPrice) || 0;
+  const off = Number(det.discountAmount) || 0;
+  return orig > 0 && off > 0 ? (off / orig) * 100 : 0;
+}
+
+function getFlyerImageRank(product) {
+  const url = String(product?.image_url || product?.imageUrl || "").trim();
+  if (url.includes("supabase.co")) return 0;
+  if (!isFlyerDefaultImgUrl(url)) return 1;
+  return 2;
+}
+
+function sortFlyerProductsPromoFirst(list) {
+  if (!Array.isArray(list) || list.length === 0) return [];
+  const keyed = list.map((product) => {
+    const det = getFlyerProductPromoDetails(product);
+    return {
+      product,
+      hasPromo: det && det.hasPromo ? 1 : 0,
+      pct: getFlyerEffectiveDiscountPercent(product),
+      amt: det && det.hasPromo ? Math.max(0, Number(det.discountAmount) || 0) : 0,
+      imgRank: getFlyerImageRank(product),
+      name: String(product?.name || "")
+    };
+  });
+
+  keyed.sort((a, b) => {
+    if (b.hasPromo !== a.hasPromo) return b.hasPromo - a.hasPromo;
+    if (Math.abs(b.pct - a.pct) > 1e-6) return b.pct - a.pct;
+    if (b.amt !== a.amt) return b.amt - a.amt;
+    if (a.imgRank !== b.imgRank) return a.imgRank - b.imgRank;
+    return a.name.localeCompare(b.name, "id");
+  });
+
+  return keyed.map((k) => k.product);
+}
+
 function fillMissingFlyerSlots(needed) {
   if (Array.isArray(liveSupabaseProducts) && liveSupabaseProducts.length > 0) {
     const usedIds = new Set(flyerSlots.filter(Boolean).map((p) => String(p.id)));
-    const promos = liveSupabaseProducts.filter((p) => !usedIds.has(String(p.id)) && isProductActivePromoForFlyer(p));
-    const others = liveSupabaseProducts.filter((p) => !usedIds.has(String(p.id)) && !isProductActivePromoForFlyer(p));
-    const extras = [...promos, ...others];
+    const extras = sortFlyerProductsPromoFirst(
+      liveSupabaseProducts.filter((p) => !usedIds.has(String(p.id)))
+    );
     let extraIdx = 0;
     for (let i = 0; i < needed; i++) {
       if (!flyerSlots[i] && extraIdx < extras.length) {
@@ -2242,19 +2313,13 @@ function applyFlyerPreset(mode, pageDelta = 0, preserveTransforms = false) {
 
   if (mode === "promo_mix") {
     flyerCategoryPage = 0;
-    const promos = liveSupabaseProducts.filter((p) => isProductActivePromoForFlyer(p));
-    const nonPromos = liveSupabaseProducts.filter((p) => !isProductActivePromoForFlyer(p));
-    const sortedNonPromos = [...nonPromos].sort((a, b) => {
-      const aSupa = String(a.image_url || "").includes("supabase.co") ? 0 : 1;
-      const bSupa = String(b.image_url || "").includes("supabase.co") ? 0 : 1;
-      return aSupa - bSupa;
-    });
-    pool = [...promos, ...sortedNonPromos];
+    pool = sortFlyerProductsPromoFirst(liveSupabaseProducts);
   } else {
     const catVal = document.getElementById("flyerCategoryFilterSelect")?.value || "__all__";
-    const filtered = catVal === "__all__"
+    const filteredRaw = catVal === "__all__"
       ? liveSupabaseProducts
       : liveSupabaseProducts.filter((p) => String(p.category || "").trim().toLowerCase() === catVal);
+    const filtered = sortFlyerProductsPromoFirst(filteredRaw);
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / slotCount));
     flyerCategoryPage = (flyerCategoryPage + pageDelta + totalPages) % totalPages;
