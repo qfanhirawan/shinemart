@@ -121,6 +121,52 @@
   border: 1px solid #cbd5e1;
 }
 
+@media (min-width: 1280px) {
+  .sm-flyer-controls-scroll {
+    position: sticky;
+    top: 92px;
+    max-height: calc(100vh - 108px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+    padding-bottom: 16px;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  .sm-flyer-controls-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .sm-flyer-controls-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .sm-flyer-controls-scroll::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 9999px;
+  }
+
+  .sm-flyer-controls-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: #94a3b8;
+  }
+
+  .sm-flyer-stage-col {
+    position: sticky;
+    top: 92px;
+    max-height: calc(100vh - 108px);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sm-flyer-stage-col .sm-flyer-preview-stage {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+}
+
 .sm-flyer-zoom-wrap {
   transform-origin: top center;
   transition: transform 0.2s ease;
@@ -2087,6 +2133,14 @@
     padding: 0 !important;
     margin: 0 !important;
     gap: 0 !important;
+  }
+
+  .sm-flyer-stage-col {
+    position: static !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
   }
 
   .sm-flyer-preview-stage {
